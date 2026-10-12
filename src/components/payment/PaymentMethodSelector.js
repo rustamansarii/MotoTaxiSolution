@@ -31,7 +31,7 @@ export const PAYMENT_METHODS = [
   {
     id: 'mobile_money',
     title: 'Mobile Money',
-    subtitle: 'M-Pesa, MTN, Airtel Money',
+    subtitle: 'M-Pesa',
     icon: 'phone-portrait',
     accentColor: '#10B981',
     badge: 'Direct',
@@ -50,13 +50,23 @@ export const PaymentMethodSelector = ({
   selectedMethod = 'card',
   onSelectMethod,
   disabled = false,
+  isDriver = false,
 }) => {
+  const visibleMethods = React.useMemo(() => {
+    if (isDriver) {
+      // Driver options: QR Code, Mobile Money, Cash (No card)
+      return PAYMENT_METHODS.filter((m) => m.id !== 'card');
+    }
+    // Rider options: Card, Mobile Money (Remove cash and QR Code)
+    return PAYMENT_METHODS.filter((m) => m.id !== 'cash' && m.id !== 'qr');
+  }, [isDriver]);
+
   return (
     <View style={styles.container}>
       <Text style={styles.sectionHeader}>SELECT PAYMENT METHOD</Text>
       
       <View style={styles.grid}>
-        {PAYMENT_METHODS.map((method) => {
+        {visibleMethods.map((method) => {
           const isSelected = selectedMethod === method.id;
 
           return (

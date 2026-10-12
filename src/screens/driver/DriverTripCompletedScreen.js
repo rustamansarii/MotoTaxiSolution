@@ -266,9 +266,9 @@ export const DriverTripCompletedScreen = ({ navigation, route }) => {
 
        
 
-          {/* Rate Passenger Action Button */}
+         
           <CustomButton
-            title={t('driver.ratePassengerBtn', t('driver.ratePassenger', 'Rate Passenger ›'))}
+            title={t('common.done', t('common.done', 'Done ›'))}
             onPress={handleRate}
             loading={isFinishing || actionLoading}
             disabled={isFinishing || actionLoading}

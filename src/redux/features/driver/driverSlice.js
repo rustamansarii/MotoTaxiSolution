@@ -42,6 +42,12 @@ const initialState = {
   rideTakenNotice: null, // {"type": "ride_taken", "ride_id": ..}
   rideCancelledNotice: null, // {"type": "ride_cancelled", "ride_id": .., "cancelled_by": "RIDER"}
 
+  // Driver Payment State (WebSocket based DEMO flow)
+  paymentInfo: null, // { amount, currency, ride_status, payment_method, payment_status, can_complete, qr_payload, rider_number }
+  canCompleteTrip: false, // controlled by flags.can_complete_trip, payment_info.can_complete, and payment_received
+  paymentReceivedNotice: null, // {"type": "payment_received", "ride_id": 69, "method": ..., "amount": ..., "rider_number": ...}
+  paymentError: null,
+
   // Available Ride Requests (Manual List)
   availableRideRequests: [],
   requestsLoading: false,
@@ -516,6 +522,18 @@ export const driverCancelRide = createAsyncThunk(
   }
 );
 
+/**
+ * Request payment info over Driver WebSocket:
+ * {"type": "get_payment_info", "ride_id": 69}
+ */
+export const driverGetPaymentInfo = createAsyncThunk(
+  'driver/getPaymentInfo',
+  async ({ rideId }) => {
+    const sent = driverWebSocket.getPaymentInfo(rideId);
+    return { rideId, sent };
+  }
+);
+
 // ----------------------------------------------------
 // Driver Slice
 // ----------------------------------------------------
@@ -569,6 +587,17 @@ export const driverSlice = createSlice({
       state.actionSuccessNotice = null;
       state.rideTakenNotice = null;
       state.rideCancelledNotice = null;
+      state.paymentReceivedNotice = null;
+      state.paymentError = null;
+    },
+    clearPaymentReceivedNotice: (state) => {
+      state.paymentReceivedNotice = null;
+    },
+    clearDriverPaymentState: (state) => {
+      state.paymentInfo = null;
+      state.canCompleteTrip = false;
+      state.paymentReceivedNotice = null;
+      state.paymentError = null;
     },
     resetActiveRideState: (state) => {
       state.rideStatus = 'idle';
@@ -582,6 +611,10 @@ export const driverSlice = createSlice({
       state.actionSuccessNotice = null;
       state.rideTakenNotice = null;
       state.rideCancelledNotice = null;
+      state.paymentInfo = null;
+      state.canCompleteTrip = false;
+      state.paymentReceivedNotice = null;
+      state.paymentError = null;
     },
     setAvailableRideRequests: (state, action) => {
       state.availableRideRequests = Array.isArray(action.payload) ? action.payload : [];
@@ -711,8 +744,15 @@ export const driverSlice = createSlice({
             if (msg.progress?.target) {
               state.target = msg.progress.target;
             }
+
+            if (msg.flags?.can_complete_trip !== undefined) {
+              state.canCompleteTrip = Boolean(msg.flags.can_complete_trip);
+            }
           } else if (msg.has_active_ride === false) {
             state.activeRide = null;
+            state.canCompleteTrip = false;
+            state.paymentInfo = null;
+            state.paymentReceivedNotice = null;
             if (state.rideStatus !== 'requested') {
               state.rideStatus = 'idle';
             }
@@ -936,6 +976,9 @@ export const driverSlice = createSlice({
         case 'complete_trip_success':
           // {"type": "complete_trip_success", "ride_id": .., "detail": ".."}
           state.rideStatus = 'completed';
+          state.canCompleteTrip = false;
+          state.paymentInfo = null;
+          state.paymentReceivedNotice = null;
           state.completedRide = {
             ...(state.activeRide || {}),
             ride_id: msg.ride_id,
@@ -946,7 +989,49 @@ export const driverSlice = createSlice({
 
         case 'complete_trip_failed':
           // {"type": "complete_trip_failed", "ride_id": .., "detail": ".."}
-          state.actionError = msg.detail || 'Failed to complete trip';
+          state.actionError = msg.detail || 'Rider has not paid yet.';
+          break;
+
+        case 'payment_info':
+          // {"type": "payment_info", "ride_id": .., "amount": .., "qr_payload": .., "can_complete": ..}
+          console.log('[DriverSlice] 💳 Received payment_info:', msg);
+          state.paymentInfo = msg;
+          state.paymentError = null;
+          if (msg.can_complete !== undefined) {
+            state.canCompleteTrip = Boolean(msg.can_complete);
+          } else if (msg.payment_status === 'PAID') {
+            state.canCompleteTrip = true;
+          }
+          break;
+
+        case 'payment_info_failed':
+          console.warn('[DriverSlice] ❌ payment_info_failed:', msg);
+          state.paymentError = msg.detail || 'Ride not found.';
+          break;
+
+        case 'payment_received':
+          // {"type": "payment_received", "ride_id": 69, "method": "MOBILE_MONEY", "amount": 468.26, "rider_number": "..."}
+          console.log('[DriverSlice] 💰 Received payment_received notification:', msg);
+          state.paymentReceivedNotice = msg;
+          state.canCompleteTrip = true; // Enables Complete Trip button
+          if (state.paymentInfo) {
+            state.paymentInfo = {
+              ...state.paymentInfo,
+              payment_status: 'PAID',
+              payment_method: msg.method || state.paymentInfo.payment_method,
+            };
+          } else {
+            state.paymentInfo = {
+              ride_id: msg.ride_id,
+              amount: msg.amount,
+              payment_status: 'PAID',
+              payment_method: msg.method,
+            };
+          }
+          break;
+
+        case 'pong':
+          // Keepalive pong from server
           break;
 
         case 'cancel_ride_success':
@@ -1258,6 +1343,8 @@ export const {
   setIsOnlineLocally,
   clearIncomingRideRequest,
   clearActionNotices,
+  clearPaymentReceivedNotice,
+  clearDriverPaymentState,
   resetActiveRideState,
   handleIncomingSocketMessage,
   clearDriverRides,

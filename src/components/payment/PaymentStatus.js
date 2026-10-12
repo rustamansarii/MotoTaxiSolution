@@ -21,6 +21,7 @@ export const PaymentStatus = ({
   currency = 'USD',
   transactionId = '',
   errorMessage = '',
+  paid = true,
   onClose,
   onPrimaryAction,
   onRetry,
@@ -87,12 +88,16 @@ export const PaymentStatus = ({
           {/* 2. SUCCESS STATE */}
           {status === 'success' && (
             <View style={styles.statusContent}>
-              <View style={styles.successCircle}>
-                <Icon name="check" size={36} color={COLORS.white} />
+              <View style={[styles.successCircle, paid === false && { backgroundColor: '#F59E0B' }]}>
+                <Icon name={paid === false ? 'cash' : 'check'} size={36} color={COLORS.white} />
               </View>
-              <Text style={styles.statusTitle}>Payment Successful!</Text>
+              <Text style={styles.statusTitle}>
+                {paid === false ? 'Cash Payment Selected' : 'Payment Successful!'}
+              </Text>
               <Text style={styles.statusSub}>
-                {isDriver
+                {paid === false
+                  ? `Please pay ${formattedAmount} in cash to your driver.`
+                  : isDriver
                   ? `Payment of ${formattedAmount} has been collected and confirmed.`
                   : `Your payment of ${formattedAmount} was processed successfully.`}
               </Text>

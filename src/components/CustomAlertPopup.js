@@ -26,6 +26,7 @@ export const CustomAlertPopup = ({
   onConfirm,
   onCancel,
   onClose,
+  children,
 }) => {
   const scaleAnim = useRef(new Animated.Value(0.85)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -149,6 +150,8 @@ export const CustomAlertPopup = ({
 
           {/* Message */}
           {message ? <Text style={styles.messageText}>{message}</Text> : null}
+
+          {children}
 
           {/* Button Actions */}
           <View style={styles.buttonsContainer}>

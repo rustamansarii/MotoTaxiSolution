@@ -150,8 +150,42 @@ class RiderWebSocketService {
   }
 
   /**
-   * Close WebSocket connection intentionally
+   * Request payment info for active ride:
+   * {"type": "get_payment_info", "ride_id": 69}
+   * @param {number|string} rideId
    */
+  getPaymentInfo(rideId) {
+    console.log(`[RiderWS] 💳 Requesting payment info for ride ID: ${rideId}`);
+    return this.sendMessage({
+      type: 'get_payment_info',
+      ride_id: Number(rideId),
+    });
+  }
+
+  /**
+   * Submit payment over WebSocket:
+   * {"type": "pay", "ride_id": 69, "method": "CASH" | "CARD" | "UPI" | "MOBILE_MONEY", ...}
+   * @param {Object} paymentData
+   */
+  pay(paymentData) {
+    console.log(`[RiderWS] 💰 Submitting payment:`, paymentData);
+    return this.sendMessage({
+      type: 'pay',
+      ...paymentData,
+      ride_id: Number(paymentData.ride_id),
+    });
+  }
+
+  /**
+   * Request current ride/status:
+   * {"type": "get_status"}
+   */
+  getStatus() {
+    return this.sendMessage({
+      type: 'get_status',
+    });
+  }
+
   disconnect() {
     console.log('[RiderWS] 🔌 Disconnecting WebSocket intentionally');
     this.manualClose = true;

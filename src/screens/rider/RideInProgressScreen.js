@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   Alert,
   ScrollView,
   Image,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector, useDispatch } from 'react-redux';
@@ -24,6 +25,7 @@ import { ACTIVE_MOCK_DRIVER } from '../../data/mockDrivers';
 import {
   clearActionNotices,
   clearRiderTripState,
+  riderGetPaymentInfo,
 } from '../../redux/features/rider/riderSlice';
 import {
   getVehicleDisplayName,
@@ -31,11 +33,14 @@ import {
   getVehicleImageSource,
 } from '../../utils/vehicleAssets';
 import { resolveDropCoordinates } from '../../utils/coordinateResolver';
+import { formatCurrency } from '../../utils/formatters';
 
 export const RideInProgressScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const { isSplitLayout, isFoldableOrTablet, insets, width, height } = useResponsive();
+
+  const [showPaymentDetailsModal, setShowPaymentDetailsModal] = useState(false);
 
   const {
     tripStatus,
@@ -46,10 +51,50 @@ export const RideInProgressScreen = ({ navigation, route }) => {
     driverDetails: wsDriverDetails,
     distanceRemainingKm,
     etaMin,
+    paymentInfo,
+    paymentPaid,
+    paymentStatus,
+    paymentMethod,
   } = useSelector((state) => state.rider);
 
+  const rideId =
+    activeRideId ||
+    route.params?.ride_id ||
+    route.params?.rideId ||
+    paymentInfo?.ride_id ||
+    69;
+
+  useEffect(() => {
+    if (rideId) {
+      dispatch(riderGetPaymentInfo({ rideId }));
+    }
+  }, [rideId, dispatch]);
+
   const driver = wsDriverDetails || route.params?.driver || ACTIVE_MOCK_DRIVER;
-  const totalFare = route.params?.totalFare || 18.5;
+  const totalFare = paymentInfo?.amount ?? route.params?.totalFare ?? route.params?.fare ?? 468.26;
+  const currency = paymentInfo?.currency || route.params?.currency || 'USD';
+
+  const isPaymentCompleted = useMemo(() => {
+    return Boolean(
+      paymentPaid ||
+      paymentInfo?.payment_status === 'PAID' ||
+      paymentStatus === 'paid' ||
+      (paymentStatus === 'success' && paymentMethod !== 'CASH')
+    );
+  }, [paymentPaid, paymentInfo, paymentStatus, paymentMethod]);
+
+  const resolvedPaymentMethod =
+    paymentInfo?.payment_method || paymentMethod || 'MOBILE_MONEY';
+
+  const formatPaymentMethodName = useCallback((method) => {
+    if (!method) return 'Digital';
+    const m = String(method).toUpperCase();
+    if (m === 'MOBILE_MONEY') return 'Mobile Money';
+    if (m === 'CARD') return 'Credit / Debit Card';
+    if (m === 'UPI') return 'UPI / QR Code';
+    if (m === 'CASH') return 'Cash';
+    return method;
+  }, []);
   
 
   const pickupCoords = useMemo(() => {
@@ -339,6 +384,92 @@ export const RideInProgressScreen = ({ navigation, route }) => {
           </View>
         </View>
       </View>
+
+      {/* Payment Action Box */}
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={() => {
+          if (isPaymentCompleted) {
+            setShowPaymentDetailsModal(true);
+          }
+        }}
+        style={[
+          styles.paymentBox,
+          isPaymentCompleted && styles.paymentBoxCompleted,
+        ]}
+      >
+        <View style={styles.paymentRow}>
+          <View
+            style={[
+              styles.paymentIconCircle,
+              isPaymentCompleted && styles.paymentIconCircleSuccess,
+            ]}
+          >
+            <Icon
+              name={isPaymentCompleted ? 'checkmark-circle' : 'card'}
+              size={20}
+              color={isPaymentCompleted ? '#059669' : COLORS.primary}
+            />
+          </View>
+          <View style={styles.paymentInfoCol}>
+            <View style={styles.paymentTitleRow}>
+              <Text style={styles.paymentTitle}>
+                {isPaymentCompleted
+                  ? 'Payment Completed'
+                  : paymentStatus === 'success' && resolvedPaymentMethod === 'CASH'
+                  ? 'Cash Selected'
+                  : 'Trip Payment'}
+              </Text>
+              {isPaymentCompleted && (
+                <View style={styles.paidBadge}>
+                  <Text style={styles.paidBadgeText}>PAID</Text>
+                </View>
+              )}
+            </View>
+            <Text style={styles.paymentSub}>
+              {isPaymentCompleted
+                ? `Payment is completed • ${formatCurrency(
+                    totalFare,
+                    currency === 'USD' ? '$' : currency === 'INR' ? '₹' : currency
+                  )} • ${formatPaymentMethodName(resolvedPaymentMethod)}`
+                : paymentStatus === 'success' && resolvedPaymentMethod === 'CASH'
+                ? 'Pay cash directly to driver at drop-off.'
+                : `${formatCurrency(
+                    totalFare,
+                    currency === 'USD' ? '$' : currency === 'INR' ? '₹' : currency
+                  )} • Pay with card or mobile money`}
+            </Text>
+          </View>
+
+          {isPaymentCompleted ? (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setShowPaymentDetailsModal(true)}
+              style={styles.detailsBtn}
+            >
+              <Text style={styles.detailsBtnText}>Details</Text>
+              <Icon name="chevron-forward" size={12} color={COLORS.primaryDark} />
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                navigation.navigate('PaymentMethod', {
+                  ride_id: rideId,
+                  totalFare,
+                  fare: totalFare,
+                  currency,
+                  isDriver: false,
+                });
+              }}
+              style={styles.payNowBtn}
+            >
+              <Text style={styles.payNowBtnText}>Pay Now</Text>
+              <Icon name="chevron-forward" size={12} color={COLORS.white} />
+            </TouchableOpacity>
+          )}
+        </View>
+      </TouchableOpacity>
     </>
   );
 
@@ -415,6 +546,141 @@ export const RideInProgressScreen = ({ navigation, route }) => {
         }
         primaryRatio={0.6}
       />
+
+      {/* Payment Details Modal */}
+      <Modal
+        visible={showPaymentDetailsModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowPaymentDetailsModal(false)}
+      >
+        <View style={styles.detailsModalOverlay}>
+          <View style={styles.detailsModalCard}>
+            {/* Modal Header */}
+            <View style={styles.detailsModalHeader}>
+              <View style={styles.detailsModalTitleRow}>
+                <Icon name="card" size={20} color={COLORS.primaryDark} style={{ marginRight: 8 }} />
+                <Text style={styles.detailsModalTitle}>Payment Details</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowPaymentDetailsModal(false)}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                style={styles.detailsModalClose}
+              >
+                <Icon name="close" size={20} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {/* Success Hero */}
+              <View style={styles.detailsHero}>
+                <View style={styles.detailsHeroIconCircle}>
+                  <Icon name="checkmark-circle" size={42} color="#059669" />
+                </View>
+                <Text style={styles.detailsHeroAmount}>
+                  {formatCurrency(
+                    totalFare,
+                    currency === 'USD' ? '$' : currency === 'INR' ? '₹' : currency
+                  )}
+                </Text>
+                <View style={styles.detailsPaidBadge}>
+                  <Text style={styles.detailsPaidBadgeText}>PAYMENT COMPLETED</Text>
+                </View>
+              </View>
+
+              {/* Breakdown List */}
+              <View style={styles.detailsInfoBox}>
+                <View style={styles.detailsRow}>
+                  <Text style={styles.detailsRowLabel}>Status</Text>
+                  <View style={styles.detailsRowValueBadge}>
+                    <View style={styles.greenDot} />
+                    <Text style={styles.detailsStatusText}>
+                      {paymentInfo?.payment_status || 'PAID'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.detailsDivider} />
+
+                <View style={styles.detailsRow}>
+                  <Text style={styles.detailsRowLabel}>Payment Method</Text>
+                  <Text style={styles.detailsRowValue}>
+                    {formatPaymentMethodName(resolvedPaymentMethod)}
+                  </Text>
+                </View>
+
+                <View style={styles.detailsDivider} />
+
+                <View style={styles.detailsRow}>
+                  <Text style={styles.detailsRowLabel}>Ride ID</Text>
+                  <Text style={styles.detailsRowValue}>#{rideId}</Text>
+                </View>
+
+                {Boolean(paymentInfo?.driver_name || driver?.name) && (
+                  <>
+                    <View style={styles.detailsDivider} />
+                    <View style={styles.detailsRow}>
+                      <Text style={styles.detailsRowLabel}>Driver Name</Text>
+                      <Text style={styles.detailsRowValue}>
+                        {paymentInfo?.driver_name || driver?.name}
+                      </Text>
+                    </View>
+                  </>
+                )}
+
+                {Boolean(paymentInfo?.driver_phone) && (
+                  <>
+                    <View style={styles.detailsDivider} />
+                    <View style={styles.detailsRow}>
+                      <Text style={styles.detailsRowLabel}>Driver Phone</Text>
+                      <Text style={styles.detailsRowValue}>
+                        {paymentInfo.driver_phone}
+                      </Text>
+                    </View>
+                  </>
+                )}
+
+                {Boolean(paymentInfo?.rider_phone) && (
+                  <>
+                    <View style={styles.detailsDivider} />
+                    <View style={styles.detailsRow}>
+                      <Text style={styles.detailsRowLabel}>Rider Phone</Text>
+                      <Text style={styles.detailsRowValue}>
+                        {paymentInfo.rider_phone}
+                      </Text>
+                    </View>
+                  </>
+                )}
+
+                <View style={styles.detailsDivider} />
+
+                <View style={styles.detailsRow}>
+                  <Text style={styles.detailsRowLabel}>Trip Status</Text>
+                  <Text style={styles.detailsRowValue}>
+                    {paymentInfo?.ride_status || tripStatus?.toUpperCase() || 'ONGOING'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Informational Note */}
+              <View style={styles.detailsNoteBox}>
+                <Icon name="info" size={16} color={COLORS.primaryDark} style={{ marginRight: 6 }} />
+                <Text style={styles.detailsNoteText}>
+                  Your payment is completed. The driver will complete the trip upon drop-off.
+                </Text>
+              </View>
+            </ScrollView>
+
+            {/* Bottom Button */}
+            <CustomButton
+              title="Close"
+              onPress={() => setShowPaymentDetailsModal(false)}
+              variant="primary"
+              style={styles.detailsModalBtn}
+            />
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -846,6 +1112,235 @@ const styles = StyleSheet.create({
   },
   arriveBtn: {
     width: '100%',
+  },
+  paymentBox: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.large,
+    padding: SPACING.md,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    marginTop: SPACING.sm,
+    marginBottom: SPACING.sm,
+  },
+  paymentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  paymentIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.inputBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: SPACING.sm,
+  },
+  paymentIconCircleSuccess: {
+    backgroundColor: '#D1FAE5',
+  },
+  paymentInfoCol: {
+    flex: 1,
+  },
+  paymentTitle: {
+    ...TYPOGRAPHY.bodySmall,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
+  paymentSub: {
+    ...TYPOGRAPHY.caption,
+    fontSize: responsiveFont(11),
+    color: COLORS.textLight,
+    marginTop: 2,
+  },
+  payNowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.round,
+    gap: 4,
+    marginLeft: SPACING.xs,
+  },
+  payNowBtnText: {
+    fontSize: responsiveFont(11),
+    fontWeight: '800',
+    color: COLORS.white,
+  },
+  paymentBoxCompleted: {
+    borderColor: '#A7F3D0',
+    backgroundColor: '#F0FDF4',
+  },
+  paymentTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  paidBadge: {
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: RADIUS.round,
+  },
+  paidBadgeText: {
+    fontSize: responsiveFont(9),
+    fontWeight: '800',
+    color: '#065F46',
+    letterSpacing: 0.5,
+  },
+  detailsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.round,
+    gap: 4,
+    marginLeft: SPACING.xs,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+  },
+  detailsBtnText: {
+    fontSize: responsiveFont(11),
+    fontWeight: '800',
+    color: COLORS.primaryDark,
+  },
+  detailsModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: SPACING.lg,
+  },
+  detailsModalCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.extraLarge,
+    padding: SPACING.lg,
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '85%',
+    shadowColor: COLORS.text,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  detailsModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+  },
+  detailsModalTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  detailsModalTitle: {
+    ...TYPOGRAPHY.h3,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
+  detailsModalClose: {
+    padding: SPACING.xs,
+  },
+  detailsHero: {
+    alignItems: 'center',
+    marginVertical: SPACING.md,
+  },
+  detailsHeroIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#D1FAE5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
+  detailsHeroAmount: {
+    ...TYPOGRAPHY.h1,
+    fontWeight: '900',
+    color: COLORS.text,
+  },
+  detailsPaidBadge: {
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 3,
+    borderRadius: RADIUS.round,
+    marginTop: SPACING.xs,
+  },
+  detailsPaidBadgeText: {
+    fontSize: responsiveFont(10),
+    fontWeight: '800',
+    color: '#047857',
+    letterSpacing: 0.8,
+  },
+  detailsInfoBox: {
+    backgroundColor: COLORS.inputBg,
+    borderRadius: RADIUS.large,
+    padding: SPACING.md,
+    marginVertical: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  detailsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  detailsRowLabel: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textLight,
+    fontWeight: '600',
+  },
+  detailsRowValue: {
+    ...TYPOGRAPHY.bodySmall,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+  detailsRowValueBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.round,
+  },
+  greenDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#059669',
+    marginRight: 4,
+  },
+  detailsStatusText: {
+    fontSize: responsiveFont(11),
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  detailsDivider: {
+    height: 1,
+    backgroundColor: COLORS.border,
+    marginVertical: 6,
+  },
+  detailsNoteBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primaryLight,
+    padding: SPACING.sm,
+    borderRadius: RADIUS.medium,
+    marginBottom: SPACING.md,
+  },
+  detailsNoteText: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.primaryDark,
+    flex: 1,
+    fontSize: responsiveFont(11),
+    lineHeight: 16,
+  },
+  detailsModalBtn: {
+    width: '100%',
+    marginTop: SPACING.xs,
   },
 });
 

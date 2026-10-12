@@ -41,6 +41,7 @@ class DriverWebSocketService {
     this.lastSentLocation = null;
     this.manualClose = false;
     this.token = null;
+    this.pingInterval = null;
   }
 
   /**
@@ -92,6 +93,9 @@ class DriverWebSocketService {
           this.pendingLocation = null;
           this.sendLocation(lat, lng);
         }
+
+        // Keepalive: send ping every 30-45 seconds while online
+        this.startPingKeepalive(30000);
       };
 
       this.socket.onmessage = (event) => {
@@ -120,6 +124,7 @@ class DriverWebSocketService {
 
       this.socket.onclose = (event) => {
         console.log(`[DriverWS] WebSocket closed: code=${event.code}, reason=${event.reason}`);
+        this.stopPingKeepalive();
         this.isConnected = false;
         this.isConnecting = false;
         this.socket = null;
@@ -287,6 +292,58 @@ class DriverWebSocketService {
    * @param {number|string} rideId
    * @param {string} [reason]
    */
+  /**
+   * Request payment info / QR payload for active ride:
+   * {"type": "get_payment_info", "ride_id": 69}
+   * @param {number|string} rideId
+   */
+  getPaymentInfo(rideId) {
+    console.log(`[DriverWS] 💳 Requesting payment info for ride ID: ${rideId}`);
+    return this.sendMessage({
+      type: 'get_payment_info',
+      ride_id: Number(rideId),
+    });
+  }
+
+  /**
+   * Keepalive ping:
+   * {"type": "ping"}
+   */
+  ping() {
+    return this.sendMessage({
+      type: 'ping',
+    });
+  }
+
+  /**
+   * Start keepalive ping loop every 30-45s while online
+   * @param {number} intervalMs
+   */
+  startPingKeepalive(intervalMs = 30000) {
+    this.stopPingKeepalive();
+    this.pingInterval = setInterval(() => {
+      if (this.isConnected && this.socket && this.socket.readyState === WebSocket.OPEN) {
+        this.ping();
+      }
+    }, intervalMs);
+  }
+
+  /**
+   * Stop keepalive ping loop
+   */
+  stopPingKeepalive() {
+    if (this.pingInterval) {
+      clearInterval(this.pingInterval);
+      this.pingInterval = null;
+    }
+  }
+
+  /**
+   * Cancel ride:
+   * {"type": "cancel_ride", "ride_id": 1, "reason": "Vehicle issue"}
+   * @param {number|string} rideId
+   * @param {string} [reason]
+   */
   cancelRide(rideId, reason = 'Vehicle issue') {
     return this.sendMessage({
       type: 'cancel_ride',
@@ -301,6 +358,7 @@ class DriverWebSocketService {
   disconnect() {
     console.log('[DriverWS] Disconnecting WebSocket intentionally');
     this.manualClose = true;
+    this.stopPingKeepalive();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

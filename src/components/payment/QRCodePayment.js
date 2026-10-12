@@ -13,14 +13,23 @@ import { responsiveFont } from '../../utils/responsive';
 import Icon from '../Icon';
 import { formatCurrency } from '../../utils/formatters';
 
+import { KeyboardTextInput } from '../keyboard/KeyboardTextInput';
+
 /**
  * High-fidelity pixel QR Code Pattern Generator Component
  * Creates an authentic QR code matrix with 3 standard position detection corners
- * and randomized deterministic module blocks.
+ * and payload-seeded deterministic module blocks.
  */
-const QRCodeMatrix = ({ size = 200 }) => {
+const QRCodeMatrix = ({ size = 200, payload = '' }) => {
   const matrixSize = 21; // Standard Version 1 QR matrix 21x21
   const cellSize = Math.floor(size / matrixSize);
+
+  let seed = 42;
+  if (payload && typeof payload === 'string') {
+    for (let i = 0; i < payload.length; i++) {
+      seed = (seed * 31 + payload.charCodeAt(i)) & 0x7fffffff;
+    }
+  }
 
   // Position detection corner pattern (7x7)
   const isCorner = (r, c) => {
@@ -57,7 +66,7 @@ const QRCodeMatrix = ({ size = 200 }) => {
     return false;
   };
 
-  // Deterministic hash pattern for content modules
+  // Deterministic module distribution based on seed/payload
   const isDarkCell = (r, c) => {
     if (isCorner(r, c)) {
       return isCornerDark(r, c);
@@ -66,8 +75,7 @@ const QRCodeMatrix = ({ size = 200 }) => {
     if (r === 6) return c % 2 === 0;
     if (c === 6) return r % 2 === 0;
 
-    // Pseudo-random deterministic module distribution
-    return ((r * 13 + c * 37 + (r ^ c)) % 3) !== 0;
+    return ((r * 13 + c * 37 + (r ^ c) + (seed % 97)) % 3) !== 0;
   };
 
   const rows = [];
@@ -108,12 +116,18 @@ export const QRCodePayment = ({
   amount = 24.5,
   currency = 'USD',
   qrStatus = 'pending', // 'pending' | 'verifying' | 'success' | 'failed'
+  qrPayload = '',
+  onChangeQrPayload,
+  isDriver = false,
+  onScanDemo,
   onCheckStatus,
   onSimulateSuccess,
   checking = false,
   disabled = false,
+  error = null,
 }) => {
   const [countdown, setCountdown] = useState(299); // 5 min countdown
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -137,32 +151,86 @@ export const QRCodePayment = ({
         <View style={styles.cardHeader}>
           <View style={styles.liveTag}>
             <View style={styles.livePulseDot} />
-            <Text style={styles.liveTagText}>SCAN & PAY</Text>
+            <Text style={styles.liveTagText}>{isDriver ? 'DRIVER QR CODE' : 'SCAN & PAY'}</Text>
           </View>
           <Text style={styles.countdownText}>Expires in {timeFormatted}</Text>
         </View>
 
-        {/* QR Code Graphic Frame */}
-        <View style={styles.qrFrameContainer}>
-          {/* 4 Corner Markers */}
-          <View style={[styles.cornerMarker, styles.cornerTL]} />
-          <View style={[styles.cornerMarker, styles.cornerTR]} />
-          <View style={[styles.cornerMarker, styles.cornerBL]} />
-          <View style={[styles.cornerMarker, styles.cornerBR]} />
+        {isDriver ? (
+          // ================= DRIVER VIEW: Shows QR for rider to scan =================
+          <>
+            <View style={styles.qrFrameContainer}>
+              <View style={[styles.cornerMarker, styles.cornerTL]} />
+              <View style={[styles.cornerMarker, styles.cornerTR]} />
+              <View style={[styles.cornerMarker, styles.cornerBL]} />
+              <View style={[styles.cornerMarker, styles.cornerBR]} />
 
-          <QRCodeMatrix size={190} />
-        </View>
+              <QRCodeMatrix size={190} payload={qrPayload} />
+            </View>
 
-        {/* Amount Section */}
-        <View style={styles.amountSection}>
-          <Text style={styles.amountLabel}>PAYMENT AMOUNT</Text>
-          <Text style={styles.amountValue}>{formattedAmount}</Text>
-        </View>
+            <View style={styles.amountSection}>
+              <Text style={styles.amountLabel}>PAYMENT AMOUNT</Text>
+              <Text style={styles.amountValue}>{formattedAmount}</Text>
+            </View>
 
-        {/* Instructions */}
-        <Text style={styles.instructions}>
-          Scan with any Banking App, Google Pay, Apple Pay, PhonePe, or UPI Wallet to complete payment.
-        </Text>
+            <Text style={styles.instructions}>
+              Show this QR code on your phone. Passenger will scan with their app or UPI wallet.
+            </Text>
+
+            
+          </>
+        ) : (
+          // ================= RIDER VIEW: Scanner & Payload Input =================
+          <>
+            <View style={styles.riderScannerBox}>
+              <View style={[styles.cornerMarker, styles.cornerTL]} />
+              <View style={[styles.cornerMarker, styles.cornerTR]} />
+              <View style={[styles.cornerMarker, styles.cornerBL]} />
+              <View style={[styles.cornerMarker, styles.cornerBR]} />
+
+              <View style={styles.scannerCenterContent}>
+                <Icon name="qr-code" size={54} color={COLORS.primary} />
+                <Text style={styles.scannerTitle}>Point camera at Driver's QR</Text>
+                <Text style={styles.scannerSub}>
+                  Driver is displaying a unique ride QR on their phone.
+                </Text>
+              </View>
+
+              {onScanDemo ? (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={onScanDemo}
+                  style={styles.demoScanBtn}
+                >
+                  <Icon name="camera" size={16} color={COLORS.white} />
+                  <Text style={styles.demoScanBtnText}>Auto-Scan Driver's QR (Demo)</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {/* Scanned Payload Input */}
+            <View style={styles.payloadInputCard}>
+              <Text style={styles.payloadInputLabel}>SCANNED QR STRING (PAYLOAD)</Text>
+              <View style={styles.payloadInputRow}>
+                <KeyboardTextInput
+                  id="qr_payload_input"
+                  style={styles.payloadInput}
+                  value={qrPayload}
+                  onChangeText={onChangeQrPayload}
+                  placeholder="Paste or scan driver QR payload string..."
+                  placeholderTextColor={COLORS.textLight}
+                  editable={!disabled}
+                />
+              </View>
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            </View>
+
+            <View style={styles.amountSection}>
+              <Text style={styles.amountLabel}>AMOUNT TO PAY</Text>
+              <Text style={styles.amountValue}>{formattedAmount}</Text>
+            </View>
+          </>
+        )}
 
         {/* Status indicator bar */}
         <View
@@ -206,37 +274,28 @@ export const QRCodePayment = ({
               ? 'Payment Received Successfully!'
               : qrStatus === 'failed'
               ? 'Payment Failed or Expired'
-              : 'Awaiting Customer Scan & Payment...'}
+              : isDriver
+              ? 'Awaiting Customer Scan & Payment...'
+              : 'Scan driver QR to complete payment'}
           </Text>
         </View>
 
-        {/* Check Status Button */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          disabled={checking || disabled}
-          onPress={onCheckStatus}
-          style={[styles.checkBtn, checking && styles.checkBtnDisabled]}
-        >
-          {checking ? (
-            <ActivityIndicator size="small" color={COLORS.primaryDark} />
-          ) : (
-            <>
-              <Icon name="refresh" size={16} color={COLORS.primaryDark} />
-              <Text style={styles.checkBtnText}>Check Payment Status</Text>
-            </>
-          )}
-        </TouchableOpacity>
-
-        {/* Quick Demo Simulator for rapid testing */}
-        {onSimulateSuccess && qrStatus !== 'success' && (
+        {/* Check Status Button (for Driver) */}
+        {isDriver && (
           <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={onSimulateSuccess}
-            style={styles.simulateBtn}
+            activeOpacity={0.8}
+            disabled={checking || disabled}
+            onPress={onCheckStatus}
+            style={[styles.checkBtn, checking && styles.checkBtnDisabled]}
           >
-            <Text style={styles.simulateBtnText}>
-              ⚡ Simulate Customer Completed Payment
-            </Text>
+            {checking ? (
+              <ActivityIndicator size="small" color={COLORS.primaryDark} />
+            ) : (
+              <>
+                <Icon name="refresh" size={16} color={COLORS.primaryDark} />
+                <Text style={styles.checkBtnText}>Check Payment Status</Text>
+              </>
+            )}
           </TouchableOpacity>
         )}
       </View>
@@ -440,6 +499,111 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.secondPrimary,
     textDecorationLine: 'underline',
+  },
+  payloadPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderRadius: RADIUS.round,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: 8,
+    gap: 6,
+  },
+  payloadLabel: {
+    fontSize: responsiveFont(10),
+    fontWeight: '800',
+    color: COLORS.textLight,
+  },
+  payloadText: {
+    fontSize: responsiveFont(11),
+    fontWeight: '700',
+    color: COLORS.primaryDark,
+    maxWidth: 200,
+  },
+  riderScannerBox: {
+    width: '100%',
+    height: 190,
+    backgroundColor: '#0F172A',
+    borderRadius: RADIUS.medium,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.md,
+    position: 'relative',
+    marginBottom: SPACING.md,
+  },
+  scannerCenterContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.md,
+  },
+  scannerTitle: {
+    ...TYPOGRAPHY.bodySmall,
+    fontWeight: '800',
+    color: COLORS.white,
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  scannerSub: {
+    ...TYPOGRAPHY.caption,
+    fontSize: responsiveFont(11),
+    color: '#94A3B8',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  demoScanBtn: {
+    position: 'absolute',
+    bottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: RADIUS.round,
+    gap: 6,
+  },
+  demoScanBtnText: {
+    fontSize: responsiveFont(11),
+    fontWeight: '800',
+    color: COLORS.white,
+  },
+  payloadInputCard: {
+    width: '100%',
+    backgroundColor: '#F8FAFC',
+    borderRadius: RADIUS.medium,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: SPACING.md,
+  },
+  payloadInputLabel: {
+    ...TYPOGRAPHY.caption,
+    fontSize: responsiveFont(10),
+    fontWeight: '800',
+    color: COLORS.textLight,
+    letterSpacing: 0.8,
+    marginBottom: 6,
+  },
+  payloadInputRow: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.small,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: SPACING.sm,
+    height: 44,
+    justifyContent: 'center',
+  },
+  payloadInput: {
+    fontSize: responsiveFont(13),
+    fontWeight: '600',
+    color: COLORS.text,
+    paddingVertical: 0,
+  },
+  errorText: {
+    ...TYPOGRAPHY.caption,
+    color: '#DC2626',
+    marginTop: 4,
+    fontWeight: '600',
   },
 });
 

@@ -4,7 +4,9 @@ import {
   Text,
   StyleSheet,
   StatusBar,
-  Alert,
+  Modal,
+  TouchableOpacity,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -14,15 +16,18 @@ import { TYPOGRAPHY } from '../../theme/typography';
 import { RidesRouteMap } from '../../components/navigation';
 import CustomButton from '../../components/CustomButton';
 import Icon from '../../components/Icon';
+import QRCodePayment from '../../components/payment/QRCodePayment';
 import AdaptiveSplitView from '../../components/AdaptiveSplitView';
+import CustomAlertPopup from '../../components/CustomAlertPopup';
 import { useTranslation } from 'react-i18next';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
-import { ScrollView } from 'react-native';
 import { formatCurrency } from '../../utils/formatters';
 import {
   driverCompleteTrip,
   sendDriverLocationUpdate,
   clearActionNotices,
+  driverGetPaymentInfo,
+  clearPaymentReceivedNotice,
 } from '../../redux/features/driver/driverSlice';
 import {
   getCurrentLocation,
@@ -50,6 +55,10 @@ export const DriverTripScreen = ({ navigation, route }) => {
     etaMin,
     lastLocationAck,
     currentLocation,
+    paymentInfo,
+    canCompleteTrip,
+    paymentReceivedNotice,
+    paymentError,
   } = useSelector((state) => state.driver);
   const authUser = useSelector((state) => state.auth?.user);
 
@@ -252,19 +261,59 @@ export const DriverTripScreen = ({ navigation, route }) => {
 
   const hasNavigatedRef = useRef(false);
 
+  const [alertState, setAlertState] = useState({
+    visible: false,
+    type: 'info',
+    title: '',
+    message: '',
+    confirmText: 'OK',
+    onConfirm: null,
+  });
+
+  const showAlert = useCallback(
+    ({ type = 'info', title = '', message = '', confirmText = 'OK', onConfirm = null }) => {
+      setAlertState({
+        visible: true,
+        type,
+        title,
+        message,
+        confirmText,
+        onConfirm,
+      });
+    },
+    []
+  );
+
+  const closeAlert = useCallback(() => {
+    setAlertState((prev) => {
+      const cb = prev.onConfirm;
+      if (cb) {
+        cb();
+      }
+      return { ...prev, visible: false, onConfirm: null };
+    });
+  }, []);
+
   // Listen for rider cancelling trip
   useEffect(() => {
     if (rideCancelledNotice) {
       const noticeRideId = rideCancelledNotice.ride_id || rideCancelledNotice.id;
       if (!noticeRideId || String(noticeRideId) === String(rideId)) {
-        Alert.alert('Ride Cancelled', 'The rider has cancelled this ride.');
-        dispatch(clearActionNotices());
-        navigation.navigate('DriverTabs', { screen: 'DriverHome' });
+        showAlert({
+          type: 'warning',
+          title: 'Ride Cancelled',
+          message: 'The rider has cancelled this ride.',
+          confirmText: 'OK',
+          onConfirm: () => {
+            dispatch(clearActionNotices());
+            navigation.navigate('DriverTabs', { screen: 'DriverHome' });
+          },
+        });
       } else {
         dispatch(clearActionNotices());
       }
     }
-  }, [rideCancelledNotice, rideId, dispatch, navigation]);
+  }, [rideCancelledNotice, rideId, dispatch, navigation, showAlert]);
 
   const navigateToCompleted = useCallback(() => {
     if (hasNavigatedRef.current) return;
@@ -304,13 +353,79 @@ export const DriverTripScreen = ({ navigation, route }) => {
 
   useEffect(() => {
     if (actionError) {
-      Alert.alert('Trip Notice', actionError);
-      dispatch(clearActionNotices());
+      showAlert({
+        type: 'error',
+        title: 'Trip Notice',
+        message: actionError,
+        confirmText: 'OK',
+        onConfirm: () => {
+          dispatch(clearActionNotices());
+        },
+      });
     }
-  }, [actionError, dispatch]);
+  }, [actionError, dispatch, showAlert]);
+
+  const [showQRModal, setShowQRModal] = useState(false);
+
+  // Request payment info (including qr_payload for QR code generation)
+  useEffect(() => {
+    if (rideId) {
+      dispatch(driverGetPaymentInfo({ rideId }));
+    }
+  }, [rideId, dispatch]);
+
+  // Listen for rider completing payment
+  useEffect(() => {
+    if (paymentReceivedNotice) {
+      const noticeRideId = paymentReceivedNotice.ride_id || paymentReceivedNotice.id;
+      if (!noticeRideId || String(noticeRideId) === String(rideId)) {
+        const method = paymentReceivedNotice.method || 'Digital';
+        const amountVal = paymentReceivedNotice.amount
+          ? formatCurrency(paymentReceivedNotice.amount, currency === 'USD' ? '$' : currency)
+          : '';
+        const riderPhone = paymentReceivedNotice.rider_number
+          ? `\nRider Phone: ${paymentReceivedNotice.rider_number}`
+          : '';
+
+        showAlert({
+          type: 'success',
+          title: 'Payment Received!',
+          message: `Payment of ${amountVal} received via ${method}.${riderPhone}\nYou can now complete the trip.`,
+          confirmText: 'OK',
+          onConfirm: () => {
+            dispatch(clearPaymentReceivedNotice());
+          },
+        });
+      }
+    }
+  }, [paymentReceivedNotice, rideId, currency, dispatch, showAlert]);
+
+  useEffect(() => {
+    if (paymentError) {
+      showAlert({
+        type: 'warning',
+        title: 'Payment Notice',
+        message: paymentError,
+        confirmText: 'OK',
+      });
+    }
+  }, [paymentError, showAlert]);
+
+  const isCashTrip =
+    paymentInfo?.payment_method === 'CASH' ||
+    activeRide?.payment_method === 'CASH';
+
+  const isPaidTrip =
+    Boolean(paymentReceivedNotice) ||
+    paymentInfo?.payment_status === 'PAID';
+
+  const canComplete = isPaidTrip;
 
   const handleEndTrip = () => {
-    // Navigate to Payment Method screen for passenger fare collection
+    if (isPaidTrip) {
+      dispatch(driverCompleteTrip({ rideId }));
+      return;
+    }
     navigation.navigate('PaymentMethod', {
       ride_id: rideId,
       rideId,
@@ -327,8 +442,17 @@ export const DriverTripScreen = ({ navigation, route }) => {
       vehicleType,
       vehicle_type: vehicleType,
       isDriver: true,
-      driverPhone: authUser?.phone_number || authUser?.phone || activeRide?.driver?.phone_number || '',
-      driverName: authUser?.full_name || (authUser?.first_name ? `${authUser.first_name} ${authUser.last_name || ''}`.trim() : null) || 'Driver Partner',
+      driverPhone:
+        authUser?.phone_number ||
+        authUser?.phone ||
+        activeRide?.driver?.phone_number ||
+        paymentInfo?.driver_phone ||
+        '+2379876543214',
+      driverName:
+        authUser?.full_name ||
+        (authUser?.first_name ? `${authUser.first_name} ${authUser.last_name || ''}`.trim() : null) ||
+        paymentInfo?.driver_name ||
+        'Driver Partner',
     });
   };
 
@@ -384,11 +508,19 @@ export const DriverTripScreen = ({ navigation, route }) => {
       style={[
         styles.bottomCard,
         isSplitLayout && styles.sideCard,
-        !isSplitLayout && {
-          paddingBottom: Math.max(insets.bottom + SPACING.md, SPACING.xl),
-        },
       ]}
     >
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled={true}
+        bounces={true}
+        contentContainerStyle={[
+          styles.tripPaneScrollContent,
+          {
+            paddingBottom: Math.max(insets.bottom + SPACING.xl, 40),
+          },
+        ]}
+      >
         <View style={styles.fareEtaRow}>
           <View>
             <Text style={styles.fareLabel}>{t('driver.tripEarnings')}</Text>
@@ -441,17 +573,54 @@ export const DriverTripScreen = ({ navigation, route }) => {
           </View>
         </View>
 
+        {/* Payment & QR Status Card */}
+        <View style={styles.paymentCard}>
+          <View style={styles.paymentCardLeft}>
+            <View style={styles.paymentStatusRow}>
+              <View
+                style={[
+                  styles.paymentStatusDot,
+                  {
+                    backgroundColor: isPaidTrip
+                      ? COLORS.success
+                      : COLORS.warning,
+                  },
+                ]}
+              />
+              <Text style={styles.paymentStatusLabel}>
+                {isPaidTrip ? 'Payment Confirmed' : 'Payment Pending'}
+              </Text>
+            </View>
+           
+          </View>
+
+          
+          {!isPaidTrip ? (
+            <></>
+          ) : (
+            <View style={styles.paidCheckBadge}>
+              <Icon name="checkmark-circle" size={16} color="#059669" />
+              <Text style={styles.paidCheckBadgeText}>PAID</Text>
+            </View>
+          )}
+        </View>
+
         {/* End Trip Button */}
         <CustomButton
-          title={t('driver.completeTrip').toUpperCase()}
+          title={
+            canComplete
+              ? t('driver.completeTrip').toUpperCase()
+              : `${t('driver.completeTrip').toUpperCase()}`
+          }
           onPress={handleEndTrip}
           loading={actionLoading}
-          variant="primary"
+          variant={canComplete ? 'primary' : 'secondary'}
           icon="check"
           iconPosition="right"
           style={styles.endTripBtn}
         />
-      </View>
+      </ScrollView>
+    </View>
   );
 
   return (
@@ -484,19 +653,64 @@ export const DriverTripScreen = ({ navigation, route }) => {
 
       <AdaptiveSplitView
         primaryPane={mapPane}
-        secondaryPane={
-          isSplitLayout ? (
+        secondaryPane={tripPane}
+        primaryRatio={0.5}
+      />
+
+      {/* Driver QR Code Modal */}
+      <Modal
+        visible={showQRModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowQRModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalTitleContainer}>
+                <Icon name="qr-code" size={20} color={COLORS.primaryDark} style={{ marginRight: 8 }} />
+                <Text style={styles.modalTitle}>Receive Payment</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowQRModal(false)}
+                style={styles.modalCloseBtn}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Icon name="close" size={20} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+
             <ScrollView
-              contentContainerStyle={{ flexGrow: 1 }}
+              contentContainerStyle={styles.modalScrollContent}
               showsVerticalScrollIndicator={false}
             >
-              {tripPane}
+              <QRCodePayment
+                isDriver={true}
+                qrPayload={paymentInfo?.qr_payload}
+                amount={paymentInfo?.amount || estimatedFare}
+                currency={paymentInfo?.currency || currency}
+              />
             </ScrollView>
-          ) : (
-            tripPane
-          )
-        }
-        primaryRatio={0.6}
+
+            <CustomButton
+              title="Close"
+              onPress={() => setShowQRModal(false)}
+              variant="secondary"
+              style={{ marginTop: SPACING.md }}
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Custom Alert Popup (replaces Alert.alert) */}
+      <CustomAlertPopup
+        visible={alertState.visible}
+        type={alertState.type}
+        title={alertState.title}
+        message={alertState.message}
+        confirmText={alertState.confirmText}
+        onConfirm={closeAlert}
+        onClose={closeAlert}
       />
     </SafeAreaView>
   );
@@ -573,12 +787,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bottomCard: {
+    flex: 1,
     backgroundColor: COLORS.white,
     borderTopLeftRadius: RADIUS.extraLarge,
     borderTopRightRadius: RADIUS.extraLarge,
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.lg,
-    paddingBottom: SPACING.xl,
+    paddingTop: SPACING.md,
     shadowColor: COLORS.text,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
@@ -586,6 +800,10 @@ const styles = StyleSheet.create({
     elevation: 8,
     borderTopWidth: 1,
     borderColor: COLORS.border,
+  },
+  tripPaneScrollContent: {
+    flexGrow: 1,
+    paddingTop: SPACING.xs,
   },
   sideCard: {
     height: '100%',
@@ -724,6 +942,116 @@ const styles = StyleSheet.create({
   },
   endTripBtn: {
     width: '100%',
+  },
+  paymentCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.inputBg,
+    borderRadius: RADIUS.large,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm + 2,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: SPACING.md,
+  },
+  paymentCardLeft: {
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
+  paymentStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  paymentStatusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 6,
+  },
+  paymentStatusLabel: {
+    ...TYPOGRAPHY.bodySmall,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+  paymentSubtext: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textLight,
+    marginTop: 2,
+  },
+  qrButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs + 2,
+    borderRadius: RADIUS.round,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+  },
+  qrButtonText: {
+    ...TYPOGRAPHY.caption,
+    fontWeight: '700',
+    color: COLORS.primaryDark,
+    marginLeft: 4,
+  },
+  paidCheckBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs + 2,
+    borderRadius: RADIUS.round,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  paidCheckBadgeText: {
+    ...TYPOGRAPHY.caption,
+    fontWeight: '800',
+    color: '#065F46',
+    marginLeft: 4,
+    fontSize: responsiveFont(11),
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: SPACING.lg,
+  },
+  modalContent: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.extraLarge,
+    padding: SPACING.lg,
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '85%',
+    shadowColor: COLORS.text,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+  },
+  modalTitleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  modalTitle: {
+    ...TYPOGRAPHY.h3,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
+  modalCloseBtn: {
+    padding: SPACING.xs,
+  },
+  modalScrollContent: {
+    alignItems: 'center',
   },
 });
 

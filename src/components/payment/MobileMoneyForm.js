@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,8 @@ import { TYPOGRAPHY } from '../../theme/typography';
 import { responsiveFont } from '../../utils/responsive';
 import Icon from '../Icon';
 import { formatCurrency } from '../../utils/formatters';
+import { KeyboardTextInput } from '../keyboard/KeyboardTextInput';
+import { useKeyboardSafe } from '../keyboard/KeyboardContext';
 import { MOBILE_MONEY_PROVIDERS } from '../../services/paymentService';
 
 export const MobileMoneyForm = ({
@@ -21,11 +23,22 @@ export const MobileMoneyForm = ({
   driverName = 'Driver Partner',
   isDriver = false,
   status = 'idle', // 'idle' | 'pending' | 'success'
+  riderNumber = '',
+  onChangeRiderNumber,
+  onFocusRiderNumber,
+  amountInput = '',
+  onChangeAmount,
   selectedProvider = 'mpesa',
   onSelectProvider,
   disabled = false,
+  error = null,
 }) => {
   const [copied, setCopied] = useState(false);
+  const inputCardYRef = useRef(0);
+  const keyboard = useKeyboardSafe ? useKeyboardSafe() : null;
+  const isInputFocused = Boolean(
+    keyboard?.keyboardVisible && keyboard?.activeInputId === 'momo_rider_number'
+  );
 
   const formattedAmount = formatCurrency(
     amount,
@@ -59,6 +72,16 @@ export const MobileMoneyForm = ({
             ? 'Passenger should transfer the exact fare directly to your mobile money number below.'
             : 'Please transfer the exact fare directly to the driver\'s mobile money number below.'}
         </Text>
+
+        {/* Amount Box */}
+        <View style={styles.amountBox}>
+          <Text style={styles.amountLabel}>TOTAL MOBILE MONEY DUE</Text>
+          <Text style={styles.amountValue}>{formattedAmount}</Text>
+          <View style={styles.momoPill}>
+            <Icon name="shield" size={12} color="#059669" />
+            <Text style={styles.momoPillText}>Direct Mobile Transfer</Text>
+          </View>
+        </View>
 
         {/* Driver Phone Number Display Box */}
         <View style={styles.driverPhoneBox}>
@@ -98,17 +121,56 @@ export const MobileMoneyForm = ({
           </View>
         </View>
 
-        {/* Amount Box */}
-        <View style={styles.amountBox}>
-          <Text style={styles.amountLabel}>TOTAL MOBILE MONEY DUE</Text>
-          <Text style={styles.amountValue}>{formattedAmount}</Text>
-          <View style={styles.momoPill}>
-            <Icon name="shield" size={12} color="#059669" />
-            <Text style={styles.momoPillText}>Direct Mobile Transfer</Text>
+        {/* Rider Phone Input (required for Mobile Money payment) */}
+        {!isDriver && (
+          <View
+            style={[
+              styles.riderInputCard,
+              isInputFocused && styles.riderInputCardFocused,
+            ]}
+            onLayout={(e) => {
+              inputCardYRef.current = e.nativeEvent.layout.y;
+            }}
+          >
+            <Text
+              style={[
+                styles.riderInputLabel,
+                isInputFocused && styles.riderInputLabelFocused,
+              ]}
+            >
+              YOUR MOBILE MONEY NUMBER
+            </Text>
+            <View
+              style={[
+                styles.riderInputRow,
+                isInputFocused && styles.riderInputRowFocused,
+              ]}
+            >
+              <Icon
+                name="call"
+                size={18}
+                color={isInputFocused ? COLORS.primaryDark : COLORS.primary}
+                style={{ marginRight: 8 }}
+              />
+              <KeyboardTextInput
+                id="momo_rider_number"
+                style={styles.riderPhoneInput}
+                value={riderNumber}
+                onChangeText={onChangeRiderNumber}
+                onFocus={() => {
+                  if (onFocusRiderNumber) {
+                    onFocusRiderNumber(inputCardYRef.current);
+                  }
+                }}
+                placeholder="Enter your phone number (e.g. 9876543210)"
+                placeholderTextColor={COLORS.textLight}
+                keyboardType="phone-pad"
+                editable={!disabled}
+              />
+            </View>
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
           </View>
-        </View>
-
-       
+        )}
 
         {/* Status indicator when pending */}
         {status === 'pending' && (
@@ -402,6 +464,64 @@ const styles = StyleSheet.create({
     color: '#047857',
     marginTop: 2,
     fontSize: responsiveFont(11),
+  },
+  riderInputCard: {
+    width: '100%',
+    backgroundColor: '#F8FAFC',
+    borderRadius: RADIUS.medium,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: SPACING.md,
+  },
+  riderInputLabel: {
+    ...TYPOGRAPHY.caption,
+    fontSize: responsiveFont(10),
+    fontWeight: '800',
+    color: COLORS.textLight,
+    letterSpacing: 0.8,
+    marginBottom: 6,
+  },
+  riderInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.small,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: SPACING.sm,
+    height: 46,
+  },
+  riderPhoneInput: {
+    flex: 1,
+    fontSize: responsiveFont(14),
+    fontWeight: '700',
+    color: COLORS.text,
+    paddingVertical: 0,
+  },
+  errorText: {
+    ...TYPOGRAPHY.caption,
+    color: '#DC2626',
+    marginTop: 4,
+    fontWeight: '600',
+  },
+  riderInputCardFocused: {
+    borderColor: COLORS.primary,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1.5,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  riderInputLabelFocused: {
+    color: COLORS.primaryDark,
+    fontWeight: '900',
+  },
+  riderInputRowFocused: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.white,
   },
 });
 

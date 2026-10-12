@@ -1,14 +1,12 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   StatusBar,
   ScrollView,
-  KeyboardAvoidingView,
   Platform,
   Alert,
-  TouchableWithoutFeedback,
   TouchableOpacity,
   Keyboard,
 } from 'react-native';
@@ -20,7 +18,6 @@ import { RADIUS, SPACING } from '../../theme/spacing';
 import { TYPOGRAPHY } from '../../theme/typography';
 import Header from '../../components/Header';
 import Icon from '../../components/Icon';
-import AdaptiveSplitView from '../../components/AdaptiveSplitView';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
 import { formatCurrency } from '../../utils/formatters';
 import {
@@ -33,77 +30,108 @@ import {
   PaymentStatus,
 } from '../../components/payment';
 import {
-  validateCard,
-  validateMobileMoney,
-  processCardPayment,
-  generateQRCode,
-  checkQRCodeStatus,
-  processMobileMoneyPayment,
-  confirmCashPayment,
-} from '../../services/paymentService';
-import { driverCompleteTrip } from '../../redux/features/driver/driverSlice';
+  riderGetPaymentInfo,
+  riderPay,
+  clearPaymentState,
+} from '../../redux/features/rider/riderSlice';
+import {
+  driverGetPaymentInfo,
+  driverCompleteTrip,
+  clearPaymentReceivedNotice,
+} from '../../redux/features/driver/driverSlice';
 
 export const PaymentMethodScreen = ({ navigation, route }) => {
   const dispatch = useDispatch();
-  const { isSplitLayout, insets, width } = useResponsive();
+  const { insets } = useResponsive();
   const keyboard = useKeyboardSafe ? useKeyboardSafe() : null;
 
-  // Extract trip parameters passed from DriverTripScreen or Rider stack
+  const isDriver = route.params?.isDriver ?? false;
+
+  // Redux States
+  const riderState = useSelector((state) => state.rider);
+  const driverState = useSelector((state) => state.driver);
+  const authUser = useSelector((state) => state.auth?.user);
+
+  const riderPaymentInfo = riderState?.paymentInfo;
+  const riderPaymentStatus = riderState?.paymentStatus; // 'idle' | 'loading' | 'success' | 'failed'
+  const riderPaymentPaid = riderState?.paymentPaid;
+  const riderPaymentError = riderState?.paymentError;
+  const riderTripStatus = riderState?.tripStatus;
+  const riderCompletedTrip = riderState?.completedTrip;
+
+  const driverPaymentInfo = driverState?.paymentInfo;
+  const driverCanComplete = driverState?.canCompleteTrip;
+  const driverPaymentReceived = driverState?.paymentReceivedNotice;
+  const driverRideStatus = driverState?.rideStatus;
+
+  // Resolved trip parameters
   const rideId =
     route.params?.ride_id ||
     route.params?.rideId ||
     route.params?.tripId ||
-    52;
+    (isDriver ? driverState?.activeRide?.ride_id : riderState?.activeRideId) ||
+    69;
+
+  const paymentInfo = isDriver ? driverPaymentInfo : riderPaymentInfo;
 
   const totalFare =
+    paymentInfo?.amount ??
     route.params?.fare ??
     route.params?.totalFare ??
     route.params?.amount ??
-    24.5;
+    468.26;
 
-  const currency = route.params?.currency || 'USD';
+  const currency = paymentInfo?.currency || route.params?.currency || 'INR';
   const pickup = route.params?.pickup || 'Pickup Location';
   const destination = route.params?.destination || 'Destination';
   const passengerName =
     route.params?.passengerName ||
     route.params?.riderName ||
+    riderPaymentInfo?.rider_phone ||
     'Passenger';
   const distance = route.params?.distance || '5.2 km';
   const duration = route.params?.duration || '14 mins';
   const vehicleType = route.params?.vehicleType || 'CAR';
-  const isDriver = route.params?.isDriver ?? true; // Default true when opened by driver
-
-  const authUser = useSelector((state) => state.auth?.user);
-  const activeRide = useSelector((state) => state.driver?.activeRide);
-  const driverState = useSelector((state) => state.driver);
 
   // Driver details
   const driverPhone =
+    paymentInfo?.driver_phone ||
     route.params?.driverPhone ||
     route.params?.driver_phone ||
     authUser?.phone_number ||
     authUser?.phone ||
-    activeRide?.driver?.phone_number ||
-    activeRide?.driver?.phone ||
-    driverState?.driverProfile?.phone_number ||
-    '+254 712 345 678';
+    '+2379876543214';
 
   const driverName =
+    paymentInfo?.driver_name ||
     route.params?.driverName ||
     route.params?.driver_name ||
     authUser?.full_name ||
     (authUser?.first_name ? `${authUser.first_name} ${authUser.last_name || ''}`.trim() : null) ||
-    activeRide?.driver?.full_name ||
-    driverState?.driverProfile?.full_name ||
     'Driver Partner';
 
-  // Payment state: "card" | "qr" | "mobile_money" | "cash"
-  const [paymentMethod, setPaymentMethod] = useState('card');
+  // Payment method selection:
+  // For Driver: "qr" | "mobile_money" | "cash" (No card)
+  // For Rider: "card" | "qr" | "mobile_money" (No cash)
+  const [paymentMethod, setPaymentMethod] = useState(() => {
+    if (isDriver) {
+      if (paymentInfo?.payment_method === 'MOBILE_MONEY') return 'mobile_money';
+      if (paymentInfo?.payment_method === 'UPI') return 'qr';
+      return 'cash';
+    }
+    return 'card';
+  });
 
-  // Payment Status: "idle" | "processing" | "success" | "failed" | "pending"
-  const [paymentStatus, setPaymentStatus] = useState('idle');
+  useEffect(() => {
+    if (isDriver && paymentMethod === 'card') {
+      setPaymentMethod('cash');
+    }
+    if (!isDriver && (paymentMethod === 'cash' || paymentMethod === 'qr')) {
+      setPaymentMethod('card');
+    }
+  }, [isDriver, paymentMethod]);
 
-  // Form states with realistic demo card data pre-filled
+  // Form states with realistic demo card data
   const [cardData, setCardData] = useState({
     cardNumber: '4242 4242 4242 4242',
     cardHolder: 'JOHN DOE',
@@ -111,161 +139,105 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
     cvv: '123',
   });
 
+  const [qrPayload, setQrPayload] = useState('');
   const [mobileData, setMobileData] = useState({
-    phone: driverPhone,
-    countryCode: '+254',
-    provider: 'mpesa',
+    riderNumber: authUser?.phone || authUser?.phone_number || '',
+    amount: String(totalFare),
   });
 
   const [cashNote, setCashNote] = useState('');
-  const [errors, setErrors] = useState({});
-  const [transactionId, setTransactionId] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
-  const [checkingQR, setCheckingQR] = useState(false);
-  const [qrStatus, setQrStatus] = useState('pending');
+  const [formErrors, setFormErrors] = useState({});
 
-  const formattedAmount = formatCurrency(
-    totalFare,
-    currency === 'INR' ? '₹' : currency === 'USD' ? '$' : currency
-  );
+  const scrollViewRef = useRef(null);
 
-  // Clear errors when switching method
-  const handleSelectMethod = (methodId) => {
-    if (paymentStatus === 'processing') return;
-    setPaymentMethod(methodId);
-    setErrors({});
-    setErrorMessage('');
-  };
+  // Auto-scroll input into clean, user-friendly view above custom keyboard
+  const scrollToInput = useCallback((inputId) => {
+    const isMomo = inputId === 'momo_rider_number';
+    const isCard = inputId?.startsWith('payment_card_');
 
-  // 1. Submit Card Payment - calls same confirmation functionality as cash collected
-  const handleSubmitCard = async () => {
-    setPaymentStatus('processing');
-
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      const res = await confirmCashPayment({
-        rideId,
-        amount: totalFare,
-        currency,
-        note: `Card Payment (${(cardData.cardNumber || '4242').slice(-4)})`,
-        collected: true,
-      });
-
-      const txnId = `TXN_CARD_${rideId}_${Date.now()}`;
-      setTransactionId(txnId);
-      setPaymentStatus('success');
-
-      if (isDriver) {
-        dispatch(driverCompleteTrip({ rideId }));
-      }
-    } catch (err) {
-      setErrorMessage(err?.message || 'Payment processing failed');
-      setPaymentStatus('failed');
-    }
-  };
-
-  // 2. Check QR Code Status
-  const handleCheckQRStatus = async () => {
-    setCheckingQR(true);
-    try {
-      const res = await checkQRCodeStatus({ qrId: `QR_${rideId}`, rideId });
-      if (res.status === 'success') {
-        setQrStatus('success');
-        setTransactionId(res.transactionId);
-        setPaymentStatus('success');
-        if (isDriver) {
-          dispatch(driverCompleteTrip({ rideId }));
-        }
+    if (isMomo) {
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 40);
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 150);
+    } else if (isCard) {
+      if (
+        inputId === 'payment_card_cvv' ||
+        inputId === 'payment_card_expiry'
+      ) {
+        setTimeout(() => {
+          scrollViewRef.current?.scrollToEnd({ animated: true });
+        }, 40);
       } else {
-        setQrStatus('pending');
-        Alert.alert('Payment Pending', 'Awaiting customer scan & payment.');
+        setTimeout(() => {
+          scrollViewRef.current?.scrollTo({ y: 160, animated: true });
+        }, 40);
       }
-    } catch (err) {
-      setQrStatus('failed');
-      Alert.alert('Verification Error', 'Could not verify payment status.');
-    } finally {
-      setCheckingQR(false);
     }
-  };
+  }, []);
 
-  // 3. Submit Mobile Money - calls same confirmation functionality as cash collected
-  const handleSubmitMobileMoney = async () => {
-    setPaymentStatus('processing');
+  useEffect(() => {
+    if (keyboard?.keyboardVisible && keyboard?.activeInputId) {
+      scrollToInput(keyboard.activeInputId);
+    }
+  }, [keyboard?.keyboardVisible, keyboard?.activeInputId, scrollToInput]);
 
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      const res = await confirmCashPayment({
-        rideId,
-        amount: totalFare,
-        currency,
-        note: `Mobile Money (${(mobileData.provider || 'momo').toUpperCase()} to ${driverPhone})`,
-        collected: true,
-      });
-
-      const txnId = `MOMO_${rideId}_${Date.now()}`;
-      setTransactionId(txnId);
-      setPaymentStatus('success');
-
+  // 1. Fetch payment info over WebSocket on mount
+  useEffect(() => {
+    if (rideId) {
       if (isDriver) {
-        dispatch(driverCompleteTrip({ rideId }));
+        dispatch(driverGetPaymentInfo({ rideId }));
+      } else {
+        dispatch(riderGetPaymentInfo({ rideId }));
       }
-    } catch (err) {
-      setErrorMessage(err?.message || 'Failed to confirm mobile money payment');
-      setPaymentStatus('failed');
     }
-  };
 
-  // 4. Confirm Cash Payment
-  const handleConfirmCash = async () => {
-    setPaymentStatus('processing');
-    try {
-      const res = await confirmCashPayment({
-        rideId,
-        amount: totalFare,
-        currency,
-        note: cashNote,
-        collected: true,
+    return () => {
+      if (!isDriver && !riderPaymentPaid && riderPaymentStatus !== 'success') {
+        dispatch(clearPaymentState());
+      }
+    };
+  }, [rideId, isDriver, riderPaymentPaid, riderPaymentStatus, dispatch]);
+
+  // 2. Pre-fill demo card when received from backend
+  useEffect(() => {
+    if (riderPaymentInfo?.demo_card) {
+      const dc = riderPaymentInfo.demo_card;
+      setCardData({
+        cardNumber: dc.number || '4242 4242 4242 4242',
+        cardHolder: dc.name || 'JOHN DOE',
+        expiry: dc.expiry || '12/28',
+        cvv: dc.cvv || '123',
       });
-
-      setTransactionId(res.transactionId);
-      setPaymentStatus('success');
-
-      if (isDriver) {
-        dispatch(driverCompleteTrip({ rideId }));
-      }
-    } catch (err) {
-      setErrorMessage(err?.message || 'Failed to confirm cash payment');
-      setPaymentStatus('failed');
     }
-  };
+  }, [riderPaymentInfo]);
 
-  // Primary action button handler based on selected payment method
-  const handlePrimaryPaymentAction = () => {
-    if (paymentStatus === 'processing') return;
-
-    switch (paymentMethod) {
-      case 'card':
-        handleSubmitCard();
-        break;
-      case 'qr':
-        handleCheckQRStatus();
-        break;
-      case 'mobile_money':
-        handleSubmitMobileMoney();
-        break;
-      case 'cash':
-        handleConfirmCash();
-        break;
+  // 3. Keep mobile amount synchronized with fare
+  useEffect(() => {
+    if (totalFare) {
+      setMobileData((prev) => ({
+        ...prev,
+        amount: String(totalFare),
+      }));
     }
-  };
+  }, [totalFare]);
 
-  // Navigation after successful payment
-  const handleFinishPayment = () => {
-    setPaymentStatus('idle');
+  // 4. Automatically navigate to rating when ride completes
+  useEffect(() => {
+    if (!isDriver && (riderTripStatus === 'completed' || riderCompletedTrip)) {
+      navigation.replace('Rating', {
+        ride_id: rideId,
+        totalFare: riderCompletedTrip?.final_fare || totalFare,
+        currency,
+      });
+    }
+  }, [riderTripStatus, riderCompletedTrip, rideId, totalFare, currency, isDriver, navigation]);
 
-    if (isDriver) {
+  // 5. If driver completes trip, navigate to DriverTripCompleted
+  useEffect(() => {
+    if (isDriver && driverRideStatus === 'completed') {
       navigation.replace('DriverTripCompleted', {
         ride_id: rideId,
         pickup,
@@ -276,49 +248,176 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
         distance,
         duration,
         vehicleType,
-        paymentMethod,
-        transactionId,
       });
-    } else {
-      // If opened from rider flow
-      if (navigation.canGoBack()) {
-        navigation.pop();
-      } else {
-        navigation.navigate('RiderTabs', { screen: 'RiderHome' });
-      }
+    }
+  }, [driverRideStatus, isDriver, rideId, pickup, destination, passengerName, totalFare, currency, distance, duration, vehicleType, navigation]);
+
+  const formattedAmount = formatCurrency(
+    totalFare,
+    currency === 'INR' ? '₹' : currency === 'USD' ? '$' : currency
+  );
+
+  const handleSelectMethod = (methodId) => {
+    if (riderPaymentStatus === 'loading') return;
+    setPaymentMethod(methodId);
+    setFormErrors({});
+  };
+
+  // ---------------- Submissions via WebSocket ----------------
+  const handleSubmitCard = () => {
+    if (isDriver) return;
+
+    if (!cardData.cardNumber.trim()) {
+      setFormErrors({ cardNumber: 'Card number is required' });
+      return;
+    }
+    if (!cardData.cvv.trim()) {
+      setFormErrors({ cvv: 'CVV is required' });
+      return;
+    }
+
+    dispatch(
+      riderPay({
+        ride_id: Number(rideId),
+        method: 'CARD',
+        card_number: cardData.cardNumber,
+        card_name: cardData.cardHolder,
+        expiry: cardData.expiry,
+        cvv: cardData.cvv,
+      })
+    );
+  };
+
+  const handleSubmitQR = () => {
+    if (isDriver) {
+      dispatch(driverCompleteTrip({ rideId }));
+      return;
+    }
+
+    if (!qrPayload.trim()) {
+      Alert.alert(
+        'QR Code String Required',
+        'Please scan the driver\'s QR code or click "Auto-Scan Driver\'s QR (Demo)" to populate the payload.'
+      );
+      return;
+    }
+
+    dispatch(
+      riderPay({
+        ride_id: Number(rideId),
+        method: 'UPI',
+        qr_payload: qrPayload.trim(),
+      })
+    );
+  };
+
+  const handleSubmitMobileMoney = () => {
+    if (isDriver) {
+      dispatch(driverCompleteTrip({ rideId }));
+      return;
+    }
+
+    if (!mobileData.riderNumber.trim()) {
+      setFormErrors({ riderNumber: 'Please enter your mobile phone number' });
+      return;
+    }
+
+    dispatch(
+      riderPay({
+        ride_id: Number(rideId),
+        method: 'MOBILE_MONEY',
+        rider_number: mobileData.riderNumber.trim(),
+        amount: String(totalFare),
+      })
+    );
+  };
+
+  const handleConfirmCash = () => {
+    if (isDriver) {
+      dispatch(driverCompleteTrip({ rideId }));
+      return;
+    }
+
+    dispatch(
+      riderPay({
+        ride_id: Number(rideId),
+        method: 'CASH',
+      })
+    );
+  };
+
+  const handlePrimaryPaymentAction = () => {
+    if (riderPaymentStatus === 'loading') return;
+
+    switch (paymentMethod) {
+      case 'card':
+        handleSubmitCard();
+        break;
+      case 'qr':
+        handleSubmitQR();
+        break;
+      case 'mobile_money':
+        handleSubmitMobileMoney();
+        break;
+      case 'cash':
+        handleConfirmCash();
+        break;
     }
   };
 
-  // Action Button title & icon
   const actionButtonProps = useMemo(() => {
+    if (isDriver) {
+      return {
+        title: 'Done - Complete Ride',
+        amount: formattedAmount,
+        icon: 'checkmark-circle',
+        variant: 'success',
+        disabled: false,
+      };
+    }
+
+    if (riderPaymentPaid || riderPaymentInfo?.payment_status === 'PAID') {
+      return {
+        title: 'Payment Completed',
+        amount: formattedAmount,
+        icon: 'checkmark-circle',
+        variant: 'success',
+        disabled: true,
+      };
+    }
+
     switch (paymentMethod) {
       case 'card':
         return {
-          title: `Pay Now`,
+          title: `Pay with Card`,
           amount: formattedAmount,
           icon: 'card',
           variant: 'primary',
+          disabled: false,
         };
       case 'qr':
         return {
-          title: 'Verify Payment Status',
-          amount: null,
-          icon: 'refresh',
-          variant: 'secondary',
+          title: 'Pay with QR Code (UPI)',
+          amount: formattedAmount,
+          icon: 'qr-code',
+          variant: 'primary',
+          disabled: false,
         };
       case 'mobile_money':
         return {
-          title: isDriver ? 'Confirm Mobile Money Collected' : 'Confirm Mobile Money Payment',
+          title: 'Pay via Mobile Money',
           amount: formattedAmount,
           icon: 'phone-portrait',
           variant: 'success',
+          disabled: false,
         };
       case 'cash':
         return {
-          title: isDriver ? 'Confirm Cash Collected' : 'Confirm Cash Payment',
+          title: 'Select Cash Payment',
           amount: formattedAmount,
           icon: 'cash',
-          variant: 'success',
+          variant: 'secondary',
+          disabled: false,
         };
       default:
         return {
@@ -326,11 +425,22 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
           amount: formattedAmount,
           icon: 'card',
           variant: 'primary',
+          disabled: false,
         };
     }
-  }, [paymentMethod, formattedAmount, isDriver]);
+  }, [paymentMethod, formattedAmount, isDriver, driverCanComplete, driverPaymentReceived, paymentInfo]);
 
-  // Main payment form body
+  // Demo QR Auto-scanner helper
+  const handleAutoScanDriverQR = () => {
+    // If backend provided driver qr_payload in state or mock string
+    const simulatedPayload =
+      driverPaymentInfo?.qr_payload ||
+      `eyJyaWRlX2lkIjo${rideId}LCJhbW91bnQiOiR7dG90YWxGYXJlfX0:DEMO_UPI_KEY`;
+
+    setQrPayload(simulatedPayload);
+    Alert.alert('QR Scanned!', 'Driver QR payload captured successfully. Tap "Pay with QR Code" to proceed.');
+  };
+
   const formContent = (
     <View style={styles.formContentContainer}>
       {/* Fare Summary Card */}
@@ -344,7 +454,9 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
       >
         <View style={styles.summaryTopRow}>
           <View style={styles.passengerCol}>
-            <Text style={styles.summaryLabel}>TRIP FARE</Text>
+            <Text style={styles.summaryLabel}>
+              {isDriver ? 'COLLECT FARE' : 'TRIP FARE'}
+            </Text>
             <Text style={styles.passengerText}>
               {passengerName} • Ride #{rideId}
             </Text>
@@ -387,42 +499,53 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
         </View>
       </TouchableOpacity>
 
-      {/* 4 Selectable Payment Methods */}
+      {/* Selectable Payment Methods */}
       <PaymentMethodSelector
         selectedMethod={paymentMethod}
         onSelectMethod={handleSelectMethod}
-        disabled={paymentStatus === 'processing'}
+        disabled={riderPaymentStatus === 'loading'}
+        isDriver={isDriver}
       />
 
-      {/* Active Method Form Section */}
-      {paymentMethod === 'card' && (
+      {/* Method 1: CARD (Rider Only) */}
+      {!isDriver && paymentMethod === 'card' && (
         <CardPaymentForm
           cardData={cardData}
           onChangeCardData={setCardData}
-          errors={errors}
-          disabled={paymentStatus === 'processing'}
+          errors={formErrors}
+          disabled={riderPaymentStatus === 'loading'}
         />
       )}
 
-      {paymentMethod === 'qr' && (
+      {/* Method 2: QR CODE (Driver Only) */}
+      {isDriver && paymentMethod === 'qr' && (
         <QRCodePayment
           amount={totalFare}
           currency={currency}
-          qrStatus={qrStatus}
-          onCheckStatus={handleCheckQRStatus}
-          checking={checkingQR}
-          onSimulateSuccess={() => {
-            setQrStatus('success');
-            setTransactionId(`TXN_QR_SIM_${Date.now()}`);
-            setPaymentStatus('success');
-            if (isDriver) {
-              dispatch(driverCompleteTrip({ rideId }));
-            }
+          qrStatus={
+            isDriver
+              ? driverCanComplete || driverPaymentReceived || paymentInfo?.payment_status === 'PAID'
+                ? 'success'
+                : 'pending'
+              : riderPaymentStatus === 'success'
+              ? 'success'
+              : riderPaymentStatus === 'failed'
+              ? 'failed'
+              : 'pending'
+          }
+          qrPayload={isDriver ? driverPaymentInfo?.qr_payload || '' : qrPayload}
+          onChangeQrPayload={setQrPayload}
+          isDriver={isDriver}
+          onScanDemo={handleAutoScanDriverQR}
+          onCheckStatus={() => {
+            dispatch(isDriver ? driverGetPaymentInfo({ rideId }) : riderGetPaymentInfo({ rideId }));
           }}
-          disabled={paymentStatus === 'processing'}
+          disabled={riderPaymentStatus === 'loading'}
+          error={riderPaymentError}
         />
       )}
 
+      {/* Method 3: MOBILE MONEY */}
       {paymentMethod === 'mobile_money' && (
         <MobileMoneyForm
           amount={totalFare}
@@ -430,36 +553,50 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
           driverPhone={driverPhone}
           driverName={driverName}
           isDriver={isDriver}
-          status={paymentStatus === 'success' ? 'success' : 'idle'}
-          selectedProvider={mobileData.provider}
-          onSelectProvider={(providerId) =>
-            setMobileData((prev) => ({ ...prev, provider: providerId }))
+          riderNumber={mobileData.riderNumber}
+          onChangeRiderNumber={(val) => {
+            setMobileData((prev) => ({ ...prev, riderNumber: val }));
+            setFormErrors({});
+          }}
+          onFocusRiderNumber={() => {
+            scrollToInput('momo_rider_number');
+          }}
+          status={
+            isDriver
+              ? driverPaymentReceived || paymentInfo?.payment_status === 'PAID'
+                ? 'success'
+                : 'idle'
+              : riderPaymentStatus === 'success'
+              ? 'success'
+              : 'idle'
           }
-          disabled={paymentStatus === 'processing'}
+          disabled={riderPaymentStatus === 'loading'}
+          error={formErrors.riderNumber || riderPaymentError}
         />
       )}
 
-      {paymentMethod === 'cash' && (
+      {/* Method 4: CASH (Driver Only) */}
+      {isDriver && paymentMethod === 'cash' && (
         <CashPayment
           amount={totalFare}
           currency={currency}
           note={cashNote}
           onChangeNote={setCashNote}
           isDriver={isDriver}
-          status={paymentStatus === 'success' ? 'success' : 'idle'}
-          disabled={paymentStatus === 'processing'}
+          status={driverRideStatus === 'completed' ? 'success' : 'idle'}
+          disabled={riderPaymentStatus === 'loading'}
         />
       )}
 
-      {/* Main Action Submit Button */}
+      {/* Action Submit Button */}
       <View style={styles.btnWrapper}>
         <PaymentButton
           title={actionButtonProps.title}
           amount={actionButtonProps.amount}
           icon={actionButtonProps.icon}
           variant={actionButtonProps.variant}
-          loading={paymentStatus === 'processing'}
-          disabled={paymentStatus === 'processing'}
+          loading={riderPaymentStatus === 'loading'}
+          disabled={actionButtonProps.disabled}
           onPress={handlePrimaryPaymentAction}
         />
       </View>
@@ -471,22 +608,22 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
 
       <Header
-        title="Payment Method"
+        title={isDriver ? 'Collect Payment' : 'Payment Method'}
         showBack={true}
         onBackPress={() => {
-          if (paymentStatus === 'processing') return;
+          if (riderPaymentStatus === 'loading') return;
           navigation.goBack();
         }}
       />
 
-      <KeyboardAvoidingView
-        style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.keyboardContainer}>
         <ScrollView
+          ref={scrollViewRef}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: Math.max(insets.bottom + 24, 32) },
+            {
+              paddingBottom: Math.max(insets.bottom + 12, 24),
+            },
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -496,26 +633,48 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
             keyboard?.hideKeyboard?.();
           }}
         >
-          <View style={{ flex: 1 }}>
-            {formContent}
-          </View>
+          <View style={{ flex: 1 }}>{formContent}</View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
 
-      {/* Payment Status Modal (Loading / Success / Failed / Pending) */}
+      {/* Real-time Status Modal for Rider */}
       <PaymentStatus
-        visible={paymentStatus !== 'idle'}
-        status={paymentStatus}
+        visible={
+          !isDriver &&
+          (riderPaymentStatus === 'success' ||
+            riderPaymentStatus === 'failed' ||
+            riderPaymentStatus === 'loading')
+        }
+        status={riderPaymentStatus === 'loading' ? 'processing' : riderPaymentStatus}
+        paid={riderPaymentPaid}
         method={paymentMethod}
         amount={totalFare}
         currency={currency}
-        transactionId={transactionId}
-        errorMessage={errorMessage}
-        isDriver={isDriver}
-        onClose={() => setPaymentStatus('idle')}
-        onPrimaryAction={handleFinishPayment}
+        transactionId={`RIDE_${rideId}_${Date.now()}`}
+        errorMessage={riderPaymentError}
+        isDriver={false}
+        onClose={() => {
+          if (riderPaymentStatus !== 'success' && !riderPaymentPaid) {
+            dispatch(clearPaymentState());
+          }
+          if (riderPaymentStatus === 'success' && navigation.canGoBack()) {
+            navigation.goBack();
+          }
+        }}
+        onPrimaryAction={() => {
+          if (riderTripStatus === 'completed' || riderCompletedTrip) {
+            dispatch(clearPaymentState());
+            navigation.replace('Rating', {
+              ride_id: rideId,
+              totalFare,
+              currency,
+            });
+          } else if (navigation.canGoBack()) {
+            navigation.goBack();
+          }
+        }}
         onRetry={() => {
-          setPaymentStatus('idle');
+          dispatch(clearPaymentState());
           handlePrimaryPaymentAction();
         }}
       />
@@ -527,6 +686,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
+    // paddingBottom:100
   },
   keyboardContainer: {
     flex: 1,
