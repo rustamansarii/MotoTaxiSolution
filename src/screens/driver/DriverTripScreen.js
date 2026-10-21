@@ -27,6 +27,8 @@ import {
   sendDriverLocationUpdate,
   clearActionNotices,
   driverGetPaymentInfo,
+  driverGetPaymentQR,
+  driverPay,
   clearPaymentReceivedNotice,
 } from '../../redux/features/driver/driverSlice';
 import {
@@ -36,7 +38,6 @@ import {
 } from '../../utils/locationService';
 import {
   resolveDropCoordinates,
-  resolvePickupCoordinates,
 } from '../../utils/coordinateResolver';
 import { getVehicleIconName } from '../../utils/vehicleAssets';
 
@@ -56,9 +57,11 @@ export const DriverTripScreen = ({ navigation, route }) => {
     lastLocationAck,
     currentLocation,
     paymentInfo,
-    canCompleteTrip,
     paymentReceivedNotice,
     paymentError,
+    qrCode,
+    qrPayload,
+    paymentQr,
   } = useSelector((state) => state.driver);
   const authUser = useSelector((state) => state.auth?.user);
 
@@ -159,6 +162,8 @@ export const DriverTripScreen = ({ navigation, route }) => {
     route.params?.pickup_lat,
     activeRide?.pickup_lon,
     activeRide?.pickup_lat,
+    activeRide?.pickup_longitude,
+    activeRide?.pickup_latitude,
   ]);
 
   const dropCoords = useMemo(() => {
@@ -367,10 +372,18 @@ export const DriverTripScreen = ({ navigation, route }) => {
 
   const [showQRModal, setShowQRModal] = useState(false);
 
-  // Request payment info (including qr_payload for QR code generation)
+  // Request payment info and trigger get_payment_qr and pay for MOBILE_MONEY on mount / ride start
   useEffect(() => {
     if (rideId) {
       dispatch(driverGetPaymentInfo({ rideId }));
+      console.log(`[DriverTripScreen] 📱 Requesting QR code via get_payment_qr for ride #${rideId}`);
+      dispatch(driverGetPaymentQR({ rideId }));
+      dispatch(
+        driverPay({
+          ride_id: Number(rideId),
+          method: 'MOBILE_MONEY',
+        })
+      );
     }
   }, [rideId, dispatch]);
 
@@ -411,13 +424,7 @@ export const DriverTripScreen = ({ navigation, route }) => {
     }
   }, [paymentError, showAlert]);
 
-  const isCashTrip =
-    paymentInfo?.payment_method === 'CASH' ||
-    activeRide?.payment_method === 'CASH';
-
-  const isPaidTrip =
-    Boolean(paymentReceivedNotice) ||
-    paymentInfo?.payment_status === 'PAID';
+  const isPaidTrip = paymentInfo?.payment_status === 'PAID';
 
   const canComplete = isPaidTrip;
 
@@ -442,6 +449,7 @@ export const DriverTripScreen = ({ navigation, route }) => {
       vehicleType,
       vehicle_type: vehicleType,
       isDriver: true,
+      paymentMethod: 'qr',
       driverPhone:
         authUser?.phone_number ||
         authUser?.phone ||
@@ -596,7 +604,25 @@ export const DriverTripScreen = ({ navigation, route }) => {
 
           
           {!isPaidTrip ? (
-            <></>
+            <View style={styles.paymentCardRightRow}>
+              <TouchableOpacity
+                style={styles.qrButton}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setShowQRModal(true);
+                  if (rideId) {
+                    dispatch(driverGetPaymentQR({ rideId }));
+                  }
+                }}
+              >
+                <Icon name="qr-code" size={16} color={COLORS.primaryDark} />
+                <Text style={styles.qrButtonText}>Show QR</Text>
+              </TouchableOpacity>
+              <View style={[styles.paidCheckBadge, styles.pendingCheckBadge]}>
+                <Icon name="time" size={14} color="#D97706" />
+                <Text style={[styles.paidCheckBadgeText, styles.pendingCheckBadgeText]}>PENDING</Text>
+              </View>
+            </View>
           ) : (
             <View style={styles.paidCheckBadge}>
               <Icon name="checkmark-circle" size={16} color="#059669" />
@@ -686,9 +712,35 @@ export const DriverTripScreen = ({ navigation, route }) => {
             >
               <QRCodePayment
                 isDriver={true}
-                qrPayload={paymentInfo?.qr_payload}
+                qrStatus={isPaidTrip ? 'success' : 'pending'}
+                paymentStatus={paymentInfo?.payment_status || 'PENDING'}
+                paymentQr={paymentQr}
+                qrPayload={
+                  qrCode ||
+                  qrPayload ||
+                  paymentInfo?.qr_payload ||
+                  paymentInfo?.qr_code ||
+                  ''
+                }
                 amount={paymentInfo?.amount || estimatedFare}
                 currency={paymentInfo?.currency || currency}
+                onCheckStatus={() => {
+                  if (rideId) {
+                    dispatch(driverGetPaymentInfo({ rideId }));
+                    dispatch(driverGetPaymentQR({ rideId }));
+                  }
+                }}
+                onRequestQRCode={() => {
+                  if (rideId) {
+                    dispatch(driverGetPaymentQR({ rideId }));
+                    dispatch(
+                      driverPay({
+                        ride_id: Number(rideId),
+                        method: 'MOBILE_MONEY',
+                      })
+                    );
+                  }
+                }}
               />
             </ScrollView>
 
@@ -959,6 +1011,11 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: SPACING.sm,
   },
+  paymentCardRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   paymentStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1011,6 +1068,13 @@ const styles = StyleSheet.create({
     color: '#065F46',
     marginLeft: 4,
     fontSize: responsiveFont(11),
+  },
+  pendingCheckBadge: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
+  pendingCheckBadgeText: {
+    color: '#B45309',
   },
   modalOverlay: {
     flex: 1,

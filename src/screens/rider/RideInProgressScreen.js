@@ -26,6 +26,7 @@ import {
   clearActionNotices,
   clearRiderTripState,
   riderGetPaymentInfo,
+  riderPay,
 } from '../../redux/features/rider/riderSlice';
 import {
   getVehicleDisplayName,
@@ -67,8 +68,17 @@ export const RideInProgressScreen = ({ navigation, route }) => {
   useEffect(() => {
     if (rideId) {
       dispatch(riderGetPaymentInfo({ rideId }));
+      if (!isPaymentCompleted) {
+        console.log(`[RideInProgress] 🚗 Ride in progress, calling pay (MOBILE_MONEY) for ride #${rideId}`);
+        dispatch(
+          riderPay({
+            ride_id: Number(rideId),
+            method: 'MOBILE_MONEY',
+          })
+        );
+      }
     }
-  }, [rideId, dispatch]);
+  }, [rideId, isPaymentCompleted, dispatch]);
 
   const driver = wsDriverDetails || route.params?.driver || ACTIVE_MOCK_DRIVER;
   const totalFare = paymentInfo?.amount ?? route.params?.totalFare ?? route.params?.fare ?? 468.26;
@@ -460,6 +470,7 @@ export const RideInProgressScreen = ({ navigation, route }) => {
                   fare: totalFare,
                   currency,
                   isDriver: false,
+                  paymentMethod: 'qr',
                 });
               }}
               style={styles.payNowBtn}

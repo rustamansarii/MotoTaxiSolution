@@ -12,7 +12,7 @@ import { TYPOGRAPHY } from '../../theme/typography';
 import { responsiveFont } from '../../utils/responsive';
 import Icon from '../Icon';
 
-export const PaymentButton = ({
+export const PaymentButton = React.memo(({
   title,
   amount,
   onPress,
@@ -31,7 +31,8 @@ export const PaymentButton = ({
 
   return (
     <TouchableOpacity
-      activeOpacity={0.85}
+      activeOpacity={0.8}
+      delayPressIn={0}
       onPress={onPress}
       disabled={disabled || loading}
       style={[
@@ -62,7 +63,7 @@ export const PaymentButton = ({
       )}
     </TouchableOpacity>
   );
-};
+});
 
 const styles = StyleSheet.create({
   button: {

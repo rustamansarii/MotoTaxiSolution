@@ -32,10 +32,11 @@ export const MobileMoneyForm = ({
   onSelectProvider,
   disabled = false,
   error = null,
+  onSwitchToQR,
 }) => {
   const [copied, setCopied] = useState(false);
   const inputCardYRef = useRef(0);
-  const keyboard = useKeyboardSafe ? useKeyboardSafe() : null;
+  const keyboard = useKeyboardSafe();
   const isInputFocused = Boolean(
     keyboard?.keyboardVisible && keyboard?.activeInputId === 'momo_rider_number'
   );
@@ -120,6 +121,24 @@ export const MobileMoneyForm = ({
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* Shortcut to view QR Code */}
+        {!isDriver && onSwitchToQR ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={onSwitchToQR}
+            style={styles.switchQrBanner}
+          >
+            <View style={styles.switchQrIconBox}>
+              <Icon name="qr-code" size={18} color={COLORS.secondPrimary} />
+            </View>
+            <View style={styles.switchQrTextCol}>
+              <Text style={styles.switchQrTitle}>Pay using QR Code</Text>
+              <Text style={styles.switchQrSub}>Tap to view and scan your ride QR code</Text>
+            </View>
+            <Icon name="chevron-forward" size={16} color={COLORS.secondPrimary} />
+          </TouchableOpacity>
+        ) : null}
 
         {/* Rider Phone Input (required for Mobile Money payment) */}
         {!isDriver && (
@@ -522,6 +541,42 @@ const styles = StyleSheet.create({
   riderInputRowFocused: {
     borderColor: COLORS.primary,
     backgroundColor: COLORS.white,
+  },
+  switchQrBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    backgroundColor: '#EEF2FF',
+    borderRadius: RADIUS.medium,
+    padding: SPACING.md,
+    borderWidth: 1.5,
+    borderColor: '#C7D2FE',
+    marginBottom: SPACING.md,
+    gap: SPACING.sm,
+  },
+  switchQrIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+  },
+  switchQrTextCol: {
+    flex: 1,
+  },
+  switchQrTitle: {
+    ...TYPOGRAPHY.bodySmall,
+    fontWeight: '800',
+    color: '#3730A3',
+  },
+  switchQrSub: {
+    ...TYPOGRAPHY.caption,
+    fontSize: responsiveFont(11),
+    color: '#4F46E5',
+    marginTop: 2,
   },
 });
 

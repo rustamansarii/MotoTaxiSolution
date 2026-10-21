@@ -23,7 +23,7 @@ export const PAYMENT_METHODS = [
   {
     id: 'qr',
     title: 'QR Code',
-    subtitle: 'Scan & Pay with UPI or App',
+    subtitle: 'Scan & Pay with Mobile Money / App',
     icon: 'qr-code',
     accentColor: COLORS.secondPrimary,
     badge: 'Instant',
@@ -31,7 +31,7 @@ export const PAYMENT_METHODS = [
   {
     id: 'mobile_money',
     title: 'Mobile Money',
-    subtitle: 'M-Pesa',
+    subtitle: 'M-Pesa / Direct Transfer',
     icon: 'phone-portrait',
     accentColor: '#10B981',
     badge: 'Direct',
@@ -46,7 +46,7 @@ export const PAYMENT_METHODS = [
   },
 ];
 
-export const PaymentMethodSelector = ({
+export const PaymentMethodSelector = React.memo(({
   selectedMethod = 'card',
   onSelectMethod,
   disabled = false,
@@ -57,14 +57,14 @@ export const PaymentMethodSelector = ({
       // Driver options: QR Code, Mobile Money, Cash (No card)
       return PAYMENT_METHODS.filter((m) => m.id !== 'card');
     }
-    // Rider options: Card, Mobile Money (Remove cash and QR Code)
-    return PAYMENT_METHODS.filter((m) => m.id !== 'cash' && m.id !== 'qr');
+    // Rider options: QR Code, Mobile Money, Card (No cash)
+    return PAYMENT_METHODS.filter((m) => m.id !== 'cash');
   }, [isDriver]);
 
   return (
     <View style={styles.container}>
       <Text style={styles.sectionHeader}>SELECT PAYMENT METHOD</Text>
-      
+
       <View style={styles.grid}>
         {visibleMethods.map((method) => {
           const isSelected = selectedMethod === method.id;
@@ -72,7 +72,8 @@ export const PaymentMethodSelector = ({
           return (
             <TouchableOpacity
               key={method.id}
-              activeOpacity={0.75}
+              activeOpacity={0.7}
+              delayPressIn={0}
               disabled={disabled}
               onPress={() => onSelectMethod?.(method.id)}
               style={[
@@ -170,7 +171,7 @@ export const PaymentMethodSelector = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

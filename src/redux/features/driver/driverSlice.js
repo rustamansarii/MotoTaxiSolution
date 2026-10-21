@@ -47,6 +47,10 @@ const initialState = {
   canCompleteTrip: false, // controlled by flags.can_complete_trip, payment_info.can_complete, and payment_received
   paymentReceivedNotice: null, // {"type": "payment_received", "ride_id": 69, "method": ..., "amount": ..., "rider_number": ...}
   paymentError: null,
+  qrCode: null,
+  qrPayload: null,
+  paymentQr: null,
+  paymentQrError: null,
 
   // Available Ride Requests (Manual List)
   availableRideRequests: [],
@@ -534,6 +538,30 @@ export const driverGetPaymentInfo = createAsyncThunk(
   }
 );
 
+/**
+  * Request payment / QR code over Driver WebSocket:
+  * {"type": "pay", "ride_id": 85, "method": "MOBILE_MONEY"}
+  */
+export const driverPay = createAsyncThunk(
+  'driver/pay',
+  async (paymentData) => {
+    const sent = driverWebSocket.pay(paymentData);
+    return { paymentData, sent };
+  }
+);
+
+/**
+ * Request payment QR image/data over Driver WebSocket:
+ * {"type": "get_payment_qr", "ride_id": 86}
+ */
+export const driverGetPaymentQR = createAsyncThunk(
+  'driver/getPaymentQR',
+  async ({ rideId }) => {
+    const sent = driverWebSocket.getPaymentQR(rideId);
+    return { rideId, sent };
+  }
+);
+
 // ----------------------------------------------------
 // Driver Slice
 // ----------------------------------------------------
@@ -598,6 +626,10 @@ export const driverSlice = createSlice({
       state.canCompleteTrip = false;
       state.paymentReceivedNotice = null;
       state.paymentError = null;
+      state.qrCode = null;
+      state.qrPayload = null;
+      state.paymentQr = null;
+      state.paymentQrError = null;
     },
     resetActiveRideState: (state) => {
       state.rideStatus = 'idle';
@@ -615,6 +647,10 @@ export const driverSlice = createSlice({
       state.canCompleteTrip = false;
       state.paymentReceivedNotice = null;
       state.paymentError = null;
+      state.qrCode = null;
+      state.qrPayload = null;
+      state.paymentQr = null;
+      state.paymentQrError = null;
     },
     setAvailableRideRequests: (state, action) => {
       state.availableRideRequests = Array.isArray(action.payload) ? action.payload : [];
@@ -663,6 +699,30 @@ export const driverSlice = createSlice({
     handleIncomingSocketMessage: (state, action) => {
       const msg = action.payload || {};
       console.log(`[DriverSlice] 📥 Processing WebSocket message [${msg.type || 'unknown'}]:`, msg);
+
+      // Check if any incoming message contains a QR code
+      const incomingQr =
+        msg.qr_code ||
+        msg.qr_payload ||
+        msg.qr_image ||
+        msg.qr_url ||
+        msg.qr ||
+        msg.qrCode ||
+        msg.data?.qr_code ||
+        msg.data?.qr_payload ||
+        msg.data?.qr_image ||
+        msg.data?.qr_url ||
+        msg.data?.qr;
+
+      if (incomingQr) {
+        console.log('[DriverSlice] 📱 Detected QR Code in incoming message:', incomingQr);
+        state.qrCode = incomingQr;
+        state.qrPayload = incomingQr;
+        if (state.paymentInfo) {
+          state.paymentInfo.qr_payload = incomingQr;
+          state.paymentInfo.qr_code = incomingQr;
+        }
+      }
 
       switch (msg.type) {
         case 'connected':
@@ -961,12 +1021,28 @@ export const driverSlice = createSlice({
           state.actionError = msg.detail || 'Failed to mark arrived';
           break;
 
-        case 'start_trip_success':
+        case 'start_trip_success': {
           // {"type": "start_trip_success", "ride_id": .., "detail": ".."}
           state.rideStatus = 'in_progress';
           state.actionSuccessNotice = msg.detail || 'Trip started';
           state.actionError = null;
+          const targetRideId = msg.ride_id || state.activeRide?.ride_id;
+          if (targetRideId) {
+            try {
+              console.log(
+                `[DriverSlice] 🚀 Trip started, calling get_payment_qr and pay for ride #${targetRideId}`
+              );
+              driverWebSocket.getPaymentQR(targetRideId);
+              driverWebSocket.pay({
+                ride_id: Number(targetRideId),
+                method: 'MOBILE_MONEY',
+              });
+            } catch (err) {
+              console.warn('[DriverSlice] Failed to send get_payment_qr on start_trip_success:', err);
+            }
+          }
           break;
+        }
 
         case 'start_trip_failed':
           // {"type": "start_trip_failed", "ride_id": .., "detail": ".."}
@@ -992,10 +1068,28 @@ export const driverSlice = createSlice({
           state.actionError = msg.detail || 'Rider has not paid yet.';
           break;
 
-        case 'payment_info':
+        case 'payment_info': {
           // {"type": "payment_info", "ride_id": .., "amount": .., "qr_payload": .., "can_complete": ..}
           console.log('[DriverSlice] 💳 Received payment_info:', msg);
-          state.paymentInfo = msg;
+          state.paymentInfo = {
+            ...(state.paymentInfo || {}),
+            ...msg,
+            payment_status: msg.payment_status || state.paymentInfo?.payment_status || 'PENDING',
+            qr_payload:
+              msg.qr_payload ||
+              msg.qr_code ||
+              incomingQr ||
+              state.paymentInfo?.qr_payload ||
+              state.qrCode ||
+              null,
+          };
+          if (incomingQr) {
+            state.qrCode = incomingQr;
+            state.qrPayload = incomingQr;
+          }
+          if (msg.payment_status === 'PENDING') {
+            state.paymentReceivedNotice = null;
+          }
           state.paymentError = null;
           if (msg.can_complete !== undefined) {
             state.canCompleteTrip = Boolean(msg.can_complete);
@@ -1003,6 +1097,79 @@ export const driverSlice = createSlice({
             state.canCompleteTrip = true;
           }
           break;
+        }
+
+        case 'pay_success':
+        case 'pay_response':
+        case 'qr_code':
+        case 'pay': {
+          console.log(`[DriverSlice] 💳 Received ${msg.type}:`, msg);
+          const qr = incomingQr || msg.payload;
+          if (qr) {
+            state.qrCode = qr;
+            state.qrPayload = qr;
+            if (state.paymentInfo) {
+              state.paymentInfo = {
+                ...state.paymentInfo,
+                qr_code: qr,
+                qr_payload: qr,
+              };
+            } else {
+              state.paymentInfo = {
+                ride_id: msg.ride_id || state.activeRide?.ride_id,
+                amount: msg.amount,
+                currency: msg.currency,
+                payment_status: msg.payment_status || 'PENDING',
+                qr_code: qr,
+                qr_payload: qr,
+              };
+            }
+          }
+
+          const isPaid =
+            msg.paid === true ||
+            msg.payment_status === 'PAID' ||
+            msg.status === 'PAID';
+
+          if (isPaid) {
+            state.canCompleteTrip = true;
+            if (state.paymentInfo) {
+              state.paymentInfo = {
+                ...state.paymentInfo,
+                payment_status: 'PAID',
+                payment_method: msg.method || state.paymentInfo.payment_method,
+              };
+            }
+          }
+          break;
+        }
+
+        case 'payment_qr': {
+          // {"type": "payment_qr", "ride_id": .., "qr_image_base64": ".."}
+          console.log('[DriverSlice] 📱 Received payment_qr:', msg);
+          state.paymentQr = msg;
+          state.paymentQrError = null;
+          const qrImage = msg.qr_image_base64
+            ? msg.qr_image_base64.startsWith('data:')
+              ? msg.qr_image_base64
+              : `data:image/png;base64,${msg.qr_image_base64}`
+            : msg.qr_payload || msg.qr_code;
+          if (qrImage) {
+            state.qrCode = qrImage;
+            state.qrPayload = qrImage;
+            if (state.paymentInfo) {
+              state.paymentInfo.qr_payload = qrImage;
+              state.paymentInfo.qr_code = qrImage;
+            }
+          }
+          break;
+        }
+
+        case 'payment_qr_failed': {
+          console.warn('[DriverSlice] ❌ Received payment_qr_failed:', msg);
+          state.paymentQrError = msg.detail || msg.message || 'Failed to fetch payment QR';
+          break;
+        }
 
         case 'payment_info_failed':
           console.warn('[DriverSlice] ❌ payment_info_failed:', msg);
@@ -1012,6 +1179,7 @@ export const driverSlice = createSlice({
         case 'payment_received':
           // {"type": "payment_received", "ride_id": 69, "method": "MOBILE_MONEY", "amount": 468.26, "rider_number": "..."}
           console.log('[DriverSlice] 💰 Received payment_received notification:', msg);
+          state.paymentQr = null; // Clear payment QR code upon payment completion
           state.paymentReceivedNotice = msg;
           state.canCompleteTrip = true; // Enables Complete Trip button
           if (state.paymentInfo) {

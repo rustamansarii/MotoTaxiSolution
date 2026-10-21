@@ -29,6 +29,10 @@ const initialState = {
   paymentDetail: null,
   paymentError: null,
   canPay: false,
+  qrCode: null, // string (base64, image URL, or raw payload)
+  qrPayload: null,
+  paymentQr: null,
+  paymentQrError: null,
 
   // Action status
   actionLoading: false,
@@ -140,6 +144,18 @@ export const riderPay = createAsyncThunk(
   }
 );
 
+/**
+ * Request payment QR over Rider WebSocket:
+ * {"type": "get_payment_qr", "ride_id": 86}
+ */
+export const riderGetPaymentQR = createAsyncThunk(
+  'rider/getPaymentQR',
+  async ({ rideId }) => {
+    const sent = riderWebSocket.getPaymentQR(rideId);
+    return { rideId, sent };
+  }
+);
+
 export const riderSlice = createSlice({
   name: 'rider',
   initialState,
@@ -244,6 +260,14 @@ export const riderSlice = createSlice({
       state.paymentDetail = null;
       state.paymentError = null;
       state.canPay = false;
+      state.qrCode = null;
+      state.qrPayload = null;
+      state.paymentQr = null;
+      state.paymentQrError = null;
+    },
+    setQrCode: (state, action) => {
+      state.qrCode = action.payload;
+      state.qrPayload = action.payload;
     },
 
     // ----------------------------------------------------
@@ -254,6 +278,30 @@ export const riderSlice = createSlice({
       state.lastMessage = msg;
       state.socketMessages.push(msg);
       console.log(`[RiderSlice] 📥 Processing WebSocket message [${msg.type || 'unknown'}]:`, msg);
+
+      // Check if any incoming message contains a QR code
+      const incomingQr =
+        msg.qr_code ||
+        msg.qr_payload ||
+        msg.qr_image ||
+        msg.qr_url ||
+        msg.qr ||
+        msg.qrCode ||
+        msg.data?.qr_code ||
+        msg.data?.qr_payload ||
+        msg.data?.qr_image ||
+        msg.data?.qr_url ||
+        msg.data?.qr;
+
+      if (incomingQr) {
+        console.log('[RiderSlice] 📱 Detected QR Code in incoming message:', incomingQr);
+        state.qrCode = incomingQr;
+        state.qrPayload = incomingQr;
+        if (state.paymentInfo) {
+          state.paymentInfo.qr_code = incomingQr;
+          state.paymentInfo.qr_payload = incomingQr;
+        }
+      }
 
       switch (msg.type) {
         case 'connected':
@@ -521,6 +569,21 @@ export const riderSlice = createSlice({
           if (msg.ride_id) {
             state.activeRideId = msg.ride_id;
           }
+          const targetRideId = msg.ride_id || state.activeRideId;
+          if (targetRideId) {
+            try {
+              console.log(
+                `[RiderSlice] 🚀 Trip started, calling get_payment_qr and pay for ride #${targetRideId}`
+              );
+              riderWebSocket.getPaymentQR(targetRideId);
+              riderWebSocket.pay({
+                ride_id: Number(targetRideId),
+                method: 'MOBILE_MONEY',
+              });
+            } catch (err) {
+              console.warn('[RiderSlice] Failed to send get_payment_qr on trip_started:', err);
+            }
+          }
           break;
 
         case 'driver_location': {
@@ -613,6 +676,10 @@ export const riderSlice = createSlice({
             state.paymentPaid = true;
             state.paymentStatus = 'success';
           }
+          if (incomingQr) {
+            state.qrCode = incomingQr;
+            state.qrPayload = incomingQr;
+          }
           break;
 
         case 'payment_info_failed':
@@ -621,12 +688,84 @@ export const riderSlice = createSlice({
           break;
 
         case 'pay_success':
-          console.log('[RiderSlice] ✅ pay_success:', msg);
+        case 'pay_response':
+        case 'qr_code':
+        case 'pay': {
+          console.log(`[RiderSlice] 💳 Received ${msg.type}:`, msg);
+          const qr = incomingQr || msg.payload;
+          if (qr) {
+            state.qrCode = qr;
+            state.qrPayload = qr;
+            if (state.paymentInfo) {
+              state.paymentInfo = {
+                ...state.paymentInfo,
+                qr_code: qr,
+                qr_payload: qr,
+              };
+            }
+          }
+
+          const isPaid =
+            msg.paid === true ||
+            msg.payment_status === 'PAID' ||
+            msg.status === 'PAID';
+
+          if (isPaid) {
+            state.paymentStatus = 'success';
+            state.paymentPaid = true;
+            state.paymentMethod = msg.method || state.paymentMethod;
+            state.paymentDetail = msg.detail;
+            state.paymentError = null;
+            if (state.paymentInfo) {
+              state.paymentInfo = {
+                ...state.paymentInfo,
+                payment_status: 'PAID',
+                payment_method: msg.method || state.paymentInfo.payment_method,
+              };
+            }
+          } else {
+            // Pending payment with QR code ready to scan
+            state.paymentStatus = 'idle';
+            state.paymentPaid = false;
+            state.paymentMethod = msg.method || 'MOBILE_MONEY';
+            state.paymentError = null;
+          }
+          break;
+        }
+
+        case 'payment_qr': {
+          console.log('[RiderSlice] 📱 Received payment_qr:', msg);
+          state.paymentQr = msg;
+          state.paymentQrError = null;
+          const qrImage = msg.qr_image_base64
+            ? msg.qr_image_base64.startsWith('data:')
+              ? msg.qr_image_base64
+              : `data:image/png;base64,${msg.qr_image_base64}`
+            : msg.qr_payload || msg.qr_code;
+          if (qrImage) {
+            state.qrCode = qrImage;
+            state.qrPayload = qrImage;
+            if (state.paymentInfo) {
+              state.paymentInfo.qr_payload = qrImage;
+              state.paymentInfo.qr_code = qrImage;
+            }
+          }
+          break;
+        }
+
+        case 'payment_qr_failed': {
+          console.warn('[RiderSlice] ❌ Received payment_qr_failed:', msg);
+          state.paymentQrError = msg.detail || msg.message || 'Failed to fetch payment QR';
+          break;
+        }
+
+        case 'payment_received':
+        case 'payment_confirmed': {
+          console.log('[RiderSlice] 💰 Received payment confirmation:', msg);
+          state.paymentQr = null; // Clear payment QR upon payment completion
           state.paymentStatus = 'success';
-          state.paymentPaid = Boolean(msg.paid);
-          state.paymentMethod = msg.method;
-          state.paymentDetail = msg.detail;
-          state.paymentError = null;
+          state.paymentPaid = true;
+          if (msg.method) state.paymentMethod = msg.method;
           if (state.paymentInfo) {
             state.paymentInfo = {
               ...state.paymentInfo,
@@ -635,6 +774,7 @@ export const riderSlice = createSlice({
             };
           }
           break;
+        }
 
         case 'pay_failed':
           console.warn('[RiderSlice] ❌ pay_failed:', msg);
@@ -771,6 +911,7 @@ export const {
   clearActionNotices,
   clearRiderTripState,
   clearPaymentState,
+  setQrCode,
   handleIncomingRiderMessage,
 } = riderSlice.actions;
 

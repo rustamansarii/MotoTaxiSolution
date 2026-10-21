@@ -306,6 +306,33 @@ class DriverWebSocketService {
   }
 
   /**
+   * Request payment QR image/data for active ride:
+   * {"type": "get_payment_qr", "ride_id": 86}
+   * @param {number|string} rideId
+   */
+  getPaymentQR(rideId) {
+    console.log(`[DriverWS] 📱 Requesting payment QR for ride ID: ${rideId}`);
+    return this.sendMessage({
+      type: 'get_payment_qr',
+      ride_id: Number(rideId),
+    });
+  }
+
+  /**
+   * Request / trigger payment (e.g. MOBILE_MONEY QR):
+   * {"type": "pay", "ride_id": 85, "method": "MOBILE_MONEY"}
+   * @param {Object} paymentData
+   */
+  pay(paymentData) {
+    console.log('[DriverWS] 💰 Submitting pay:', paymentData);
+    return this.sendMessage({
+      type: 'pay',
+      ...paymentData,
+      ride_id: Number(paymentData.ride_id),
+    });
+  }
+
+  /**
    * Keepalive ping:
    * {"type": "ping"}
    */

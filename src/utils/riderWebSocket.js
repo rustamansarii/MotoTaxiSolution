@@ -163,6 +163,19 @@ class RiderWebSocketService {
   }
 
   /**
+   * Request payment QR image/data for active ride:
+   * {"type": "get_payment_qr", "ride_id": 86}
+   * @param {number|string} rideId
+   */
+  getPaymentQR(rideId) {
+    console.log(`[RiderWS] 📱 Requesting payment QR for ride ID: ${rideId}`);
+    return this.sendMessage({
+      type: 'get_payment_qr',
+      ride_id: Number(rideId),
+    });
+  }
+
+  /**
    * Submit payment over WebSocket:
    * {"type": "pay", "ride_id": 69, "method": "CASH" | "CARD" | "UPI" | "MOBILE_MONEY", ...}
    * @param {Object} paymentData
