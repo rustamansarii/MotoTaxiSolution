@@ -11,6 +11,7 @@ import { RADIUS } from '../../theme/spacing';
 import { TYPOGRAPHY } from '../../theme/typography';
 import { responsiveFont } from '../../utils/responsive';
 import Icon from '../Icon';
+import { CURRENCY_SYMBOL } from '../../config/currencyConfig';
 import DriverMarker from './DriverMarker';
 import RouteLayer from './RouteLayer';
 import MapPlaceholder from '../MapPlaceholder';
@@ -393,7 +394,7 @@ export const DriverLiveMap = ({
               >
                 <View style={styles.requestPinBadge}>
                   <Icon name="user" size={12} color={COLORS.white} />
-                  <Text style={styles.requestPinFare}>{req.fare || '$18.50'}</Text>
+                  <Text style={styles.requestPinFare}>{req.fare || `${CURRENCY_SYMBOL} 18.50`}</Text>
                 </View>
                 <View style={styles.requestPinPulse} />
               </TouchableOpacity>

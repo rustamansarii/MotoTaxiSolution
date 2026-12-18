@@ -14,19 +14,11 @@ import Icon from '../Icon';
 export const PAYMENT_METHODS = [
   {
     id: 'card',
-    title: 'Credit / Debit Card',
-    subtitle: 'Visa, Mastercard, Amex',
+    title: 'Debit Card',
+    subtitle: 'Visa, Mastercard, ATM Card',
     icon: 'card',
     accentColor: COLORS.primary,
     badge: 'Popular',
-  },
-  {
-    id: 'qr',
-    title: 'QR Code',
-    subtitle: 'Scan & Pay with Mobile Money / App',
-    icon: 'qr-code',
-    accentColor: COLORS.secondPrimary,
-    badge: 'Instant',
   },
   {
     id: 'mobile_money',
@@ -35,6 +27,14 @@ export const PAYMENT_METHODS = [
     icon: 'phone-portrait',
     accentColor: '#10B981',
     badge: 'Direct',
+  },
+  {
+    id: 'qr',
+    title: 'QR Code',
+    subtitle: 'Scan & Pay with Mobile Money / App',
+    icon: 'qr-code',
+    accentColor: COLORS.secondPrimary,
+    badge: 'Instant',
   },
   {
     id: 'cash',
@@ -57,8 +57,11 @@ export const PaymentMethodSelector = React.memo(({
       // Driver options: QR Code, Mobile Money, Cash (No card)
       return PAYMENT_METHODS.filter((m) => m.id !== 'card');
     }
-    // Rider options: QR Code, Mobile Money, Card (No cash)
-    return PAYMENT_METHODS.filter((m) => m.id !== 'cash');
+    // Rider options: Exactly 2 payment methods - 1st: Debit Card, 2nd: Mobile Money
+    return [
+      PAYMENT_METHODS.find((m) => m.id === 'card'),
+      PAYMENT_METHODS.find((m) => m.id === 'mobile_money'),
+    ].filter(Boolean);
   }, [isDriver]);
 
   return (

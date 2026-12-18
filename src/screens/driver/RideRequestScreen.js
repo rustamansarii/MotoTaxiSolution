@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
 import { ScrollView } from 'react-native';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 import {
   driverAcceptRide,
   driverRejectRide,
@@ -115,7 +116,7 @@ export const RideRequestScreen = ({ navigation, route }) => {
     route.params?.currency ||
     incomingReq?.currency ||
     activeRide?.currency ||
-    'USD';
+    APP_CURRENCY;
   const distanceToPickup =
     route.params?.distanceToPickup || incomingReq?.distance_to_pickup || 'Nearby';
   const timeToPickup =
@@ -350,7 +351,7 @@ export const RideRequestScreen = ({ navigation, route }) => {
         <View style={styles.fareSection}>
           <Text style={styles.fareLabel}>{t('driver.tripEarnings')}</Text>
           <Text style={styles.fareAmount}>
-            {formatCurrency(estimatedFare, currency === 'USD' ? '$' : currency)}
+            {formatCurrency(estimatedFare, currency === 'USD' ? CURRENCY_SYMBOL : (currency || CURRENCY_SYMBOL))}
           </Text>
           <View style={styles.surgeTag}>
             <Text style={styles.surgeText}>

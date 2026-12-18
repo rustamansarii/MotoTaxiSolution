@@ -11,10 +11,11 @@ import { TYPOGRAPHY } from '../../theme/typography';
 import { responsiveFont } from '../../utils/responsive';
 import Icon from '../Icon';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 
 export const CashPayment = ({
   amount = 24.5,
-  currency = 'USD',
+  currency = APP_CURRENCY,
   note = '',
   onChangeNote,
   isDriver = false,
@@ -23,7 +24,7 @@ export const CashPayment = ({
 }) => {
   const formattedAmount = formatCurrency(
     amount,
-    currency === 'INR' ? '₹' : currency === 'USD' ? '$' : currency
+    currency === 'USD' ? CURRENCY_SYMBOL : (currency === 'INR' ? '₹' : (currency || CURRENCY_SYMBOL))
   );
 
   return (

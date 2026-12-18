@@ -35,6 +35,7 @@ import {
 } from '../../utils/vehicleAssets';
 import { resolveDropCoordinates } from '../../utils/coordinateResolver';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 
 export const RideInProgressScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
@@ -82,7 +83,7 @@ export const RideInProgressScreen = ({ navigation, route }) => {
 
   const driver = wsDriverDetails || route.params?.driver || ACTIVE_MOCK_DRIVER;
   const totalFare = paymentInfo?.amount ?? route.params?.totalFare ?? route.params?.fare ?? 468.26;
-  const currency = paymentInfo?.currency || route.params?.currency || 'USD';
+  const currency = paymentInfo?.currency || route.params?.currency || APP_CURRENCY;
 
   const isPaymentCompleted = useMemo(() => {
     return Boolean(
@@ -440,13 +441,13 @@ export const RideInProgressScreen = ({ navigation, route }) => {
               {isPaymentCompleted
                 ? `Payment is completed • ${formatCurrency(
                     totalFare,
-                    currency === 'USD' ? '$' : currency === 'INR' ? '₹' : currency
+                    currency === 'USD' ? CURRENCY_SYMBOL : currency === 'INR' ? '₹' : (currency || CURRENCY_SYMBOL)
                   )} • ${formatPaymentMethodName(resolvedPaymentMethod)}`
                 : paymentStatus === 'success' && resolvedPaymentMethod === 'CASH'
                 ? 'Pay cash directly to driver at drop-off.'
                 : `${formatCurrency(
                     totalFare,
-                    currency === 'USD' ? '$' : currency === 'INR' ? '₹' : currency
+                    currency === 'USD' ? CURRENCY_SYMBOL : currency === 'INR' ? '₹' : (currency || CURRENCY_SYMBOL)
                   )} • Pay with card or mobile money`}
             </Text>
           </View>
@@ -470,7 +471,7 @@ export const RideInProgressScreen = ({ navigation, route }) => {
                   fare: totalFare,
                   currency,
                   isDriver: false,
-                  paymentMethod: 'qr',
+                  paymentMethod: 'card',
                 });
               }}
               style={styles.payNowBtn}
@@ -591,7 +592,7 @@ export const RideInProgressScreen = ({ navigation, route }) => {
                 <Text style={styles.detailsHeroAmount}>
                   {formatCurrency(
                     totalFare,
-                    currency === 'USD' ? '$' : currency === 'INR' ? '₹' : currency
+                    currency === 'USD' ? CURRENCY_SYMBOL : currency === 'INR' ? '₹' : (currency || CURRENCY_SYMBOL)
                   )}
                 </Text>
                 <View style={styles.detailsPaidBadge}>

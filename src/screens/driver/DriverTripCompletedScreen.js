@@ -21,6 +21,7 @@ import ResponsiveContainer from '../../components/ResponsiveContainer';
 import { useTranslation } from 'react-i18next';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 import {
   resetActiveRideState,
   driverCompleteTrip,
@@ -52,7 +53,7 @@ export const DriverTripCompletedScreen = ({ navigation, route }) => {
     ride?.destination ||
     t('driver.dropoffDestinationFallback', t('rider.dropoffLocation', 'Drop-off Destination'));
   const fare = route.params?.fare ?? ride?.driver_payout ?? ride?.fare ?? 28.5;
-  const currency = route.params?.currency || ride?.currency || 'USD';
+  const currency = route.params?.currency || ride?.currency || APP_CURRENCY;
   const passengerName =
     route.params?.passengerName ||
     ride?.rider_name ||
@@ -209,7 +210,7 @@ export const DriverTripCompletedScreen = ({ navigation, route }) => {
             </View>
 
             <Text style={styles.earningsAmount}>
-              {formatCurrency(fare, currency === 'USD' ? '$' : currency)}
+              {formatCurrency(fare, currency === 'USD' ? CURRENCY_SYMBOL : (currency || CURRENCY_SYMBOL))}
             </Text>
 
 

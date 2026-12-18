@@ -19,6 +19,7 @@ import Icon from '../../components/Icon';
 import AdaptiveSplitView from '../../components/AdaptiveSplitView';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
 import { formatDuration, formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL } from '../../config/currencyConfig';
 import { MOCK_RIDES } from '../../data/mockRides';
 import { MOCK_PAYMENT_METHODS } from '../../data/mockTransactions';
 import { useTranslation } from 'react-i18next';
@@ -280,7 +281,7 @@ export const RideOptionsScreen = ({ navigation, route }) => {
             <Text style={styles.btnPriceText}>
               {formatCurrency(
                 currentSelectedRide.price,
-                currentSelectedRide.currency === 'INR' ? '₹' : '$'
+                currentSelectedRide.currency === 'USD' ? CURRENCY_SYMBOL : (currentSelectedRide.currency === 'INR' ? '₹' : (currentSelectedRide.currency || CURRENCY_SYMBOL))
               )}
             </Text>
           </View>

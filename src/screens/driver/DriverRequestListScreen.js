@@ -20,6 +20,7 @@ import Header from '../../components/Header';
 import Icon from '../../components/Icon';
 import ResponsiveContainer from '../../components/ResponsiveContainer';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 import {
   fetchAvailableRideRequests,
   removeAvailableRideRequest,
@@ -181,10 +182,15 @@ export const DriverRequestListScreen = ({ navigation }) => {
     }
   }, [actionError, acceptingRideId, dispatch, t]);
 
-  const formatPayout = (payout, currency = 'USD') => {
-    const symbol = currency === 'USD' ? '$' : currency === 'INR' ? '₹' : `${currency} `;
+  const formatPayout = (payout, currency = APP_CURRENCY) => {
+    const symbol = !currency || currency === 'USD' || currency === '$'
+      ? CURRENCY_SYMBOL
+      : currency === 'INR'
+      ? '₹'
+      : (currency.endsWith(' ') ? currency : `${currency} `);
     const num = Number(payout) || 0;
-    return `${symbol}${num.toFixed(2)}`;
+    const formattedSymbol = symbol.length > 1 && !symbol.endsWith(' ') ? `${symbol} ` : symbol;
+    return `${formattedSymbol}${num.toFixed(2)}`;
   };
 
   const renderRequestItem = ({ item }) => {
@@ -198,7 +204,7 @@ export const DriverRequestListScreen = ({ navigation }) => {
       item.estimated_duration_min ??
       (distanceKm ? Math.max(1, Math.round(distanceKm * 2)) : 5);
     const payout = item.driver_payout ?? item.fare ?? item.estimated_fare ?? 0;
-    const currency = item.currency || 'USD';
+    const currency = item.currency || APP_CURRENCY;
     const riderName = item.rider_name || item.passengerName || 'Rider';
     const riderRating = item.rider_rating ? String(item.rider_rating) : '5.0';
     const isThisAccepting = acceptingRideId === rideId;

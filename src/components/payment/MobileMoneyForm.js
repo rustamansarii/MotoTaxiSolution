@@ -12,14 +12,17 @@ import { TYPOGRAPHY } from '../../theme/typography';
 import { responsiveFont } from '../../utils/responsive';
 import Icon from '../Icon';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 import { KeyboardTextInput } from '../keyboard/KeyboardTextInput';
 import { useKeyboardSafe } from '../keyboard/KeyboardContext';
 import { MOBILE_MONEY_PROVIDERS } from '../../services/paymentService';
 
 export const MobileMoneyForm = ({
   amount = 24.5,
-  currency = 'USD',
+  currency = APP_CURRENCY,
   driverPhone = '+254 712 345 678',
+  onChangeDriverPhone,
+  onFocusDriverPhone,
   driverName = 'Driver Partner',
   isDriver = false,
   status = 'idle', // 'idle' | 'pending' | 'success'
@@ -40,10 +43,13 @@ export const MobileMoneyForm = ({
   const isInputFocused = Boolean(
     keyboard?.keyboardVisible && keyboard?.activeInputId === 'momo_rider_number'
   );
+  const isDriverPhoneFocused = Boolean(
+    keyboard?.keyboardVisible && keyboard?.activeInputId === 'momo_driver_phone'
+  );
 
   const formattedAmount = formatCurrency(
     amount,
-    currency === 'INR' ? '₹' : currency === 'USD' ? '$' : currency
+    currency === 'USD' ? CURRENCY_SYMBOL : (currency === 'INR' ? '₹' : (currency || CURRENCY_SYMBOL))
   );
 
   const handleCopyPhone = () => {
@@ -84,10 +90,20 @@ export const MobileMoneyForm = ({
           </View>
         </View>
 
-        {/* Driver Phone Number Display Box */}
-        <View style={styles.driverPhoneBox}>
+        {/* Driver Phone Number Display Box (Editable Input) */}
+        <View
+          style={[
+            styles.driverPhoneBox,
+            isDriverPhoneFocused && styles.driverPhoneBoxFocused,
+          ]}
+        >
           <View style={styles.phoneHeaderRow}>
-            <Text style={styles.phoneLabel}>
+            <Text
+              style={[
+                styles.phoneLabel,
+                isDriverPhoneFocused && styles.phoneLabelFocused,
+              ]}
+            >
               {isDriver ? 'YOUR REGISTERED NUMBER' : "DRIVER'S MOBILE NUMBER"}
             </Text>
             {driverName ? (
@@ -100,45 +116,38 @@ export const MobileMoneyForm = ({
             ) : null}
           </View>
 
-          <View style={styles.phoneDisplayRow}>
-            <View style={styles.phoneMainCol}>
-              <Text style={styles.phoneNumberText}>{driverPhone}</Text>
-            </View>
+          <View
+            style={[
+              styles.driverPhoneInputRow,
+              isDriverPhoneFocused && styles.driverPhoneInputRowFocused,
+            ]}
+          >
+            <Icon
+              name="call"
+              size={18}
+              color={isDriverPhoneFocused ? '#15803D' : '#16A34A'}
+              style={{ marginRight: 8 }}
+            />
+            <KeyboardTextInput
+              id="momo_driver_phone"
+              style={styles.driverPhoneTextInput}
+              value={driverPhone}
+              onChangeText={onChangeDriverPhone}
+              onFocus={() => {
+                if (onFocusDriverPhone) {
+                  onFocusDriverPhone();
+                }
+              }}
+              placeholder="Enter driver's mobile number"
+              placeholderTextColor={COLORS.textLight}
+              keyboardType="phone-pad"
+              editable={!disabled}
+            />
 
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleCopyPhone}
-              style={[styles.copyBtn, copied && styles.copyBtnSuccess]}
-            >
-              <Icon
-                name={copied ? 'checkmark' : 'copy'}
-                size={13}
-                color={copied ? '#059669' : COLORS.primary}
-              />
-              <Text style={[styles.copyBtnText, copied && styles.copyBtnTextSuccess]}>
-                {copied ? 'Copied!' : 'Copy'}
-              </Text>
-            </TouchableOpacity>
+         
           </View>
         </View>
 
-        {/* Shortcut to view QR Code */}
-        {!isDriver && onSwitchToQR ? (
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={onSwitchToQR}
-            style={styles.switchQrBanner}
-          >
-            <View style={styles.switchQrIconBox}>
-              <Icon name="qr-code" size={18} color={COLORS.secondPrimary} />
-            </View>
-            <View style={styles.switchQrTextCol}>
-              <Text style={styles.switchQrTitle}>Pay using QR Code</Text>
-              <Text style={styles.switchQrSub}>Tap to view and scan your ride QR code</Text>
-            </View>
-            <Icon name="chevron-forward" size={16} color={COLORS.secondPrimary} />
-          </TouchableOpacity>
-        ) : null}
 
         {/* Rider Phone Input (required for Mobile Money payment) */}
         {!isDriver && (
@@ -302,6 +311,41 @@ const styles = StyleSheet.create({
     fontSize: responsiveFont(11),
     fontWeight: '700',
     color: '#166534',
+  },
+  driverPhoneBoxFocused: {
+    borderColor: '#16A34A',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    shadowColor: '#16A34A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  phoneLabelFocused: {
+    color: '#14532D',
+    fontWeight: '900',
+  },
+  driverPhoneInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.small,
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    paddingHorizontal: SPACING.sm,
+    height: 48,
+  },
+  driverPhoneInputRowFocused: {
+    borderColor: '#16A34A',
+    backgroundColor: COLORS.white,
+  },
+  driverPhoneTextInput: {
+    flex: 1,
+    fontSize: responsiveFont(15),
+    fontWeight: '700',
+    color: '#14532D',
+    paddingVertical: 0,
   },
   phoneDisplayRow: {
     flexDirection: 'row',

@@ -20,6 +20,7 @@ import ResponsiveContainer from '../../components/ResponsiveContainer';
 import { useTranslation } from 'react-i18next';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL } from '../../config/currencyConfig';
 import {
   MOCK_WALLET,
   MOCK_PAYMENT_METHODS,
@@ -226,12 +227,12 @@ export const WalletScreen = ({ navigation }) => {
       >
         <View style={styles.topUpInputWrap}>
           <CustomInput
-            label="Amount (USD)"
+            label={`Amount (${CURRENCY_SYMBOL})`}
             value={topUpAmount}
             onChangeText={setTopUpAmount}
             keyboardType="numeric"
             placeholder="25.00"
-            leftIcon="dollar-sign"
+            prefix={CURRENCY_SYMBOL}
           />
 
           <View style={styles.quickAmounts}>
@@ -250,7 +251,7 @@ export const WalletScreen = ({ navigation }) => {
                     topUpAmount === amt && styles.activeQuickAmtText,
                   ]}
                 >
-                  +${amt}
+                  +{CURRENCY_SYMBOL} {amt}
                 </Text>
               </TouchableOpacity>
             ))}

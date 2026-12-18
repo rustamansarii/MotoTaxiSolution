@@ -16,6 +16,7 @@ import CustomButton from '../../components/CustomButton';
 import Icon from '../../components/Icon';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
 import { useTranslation } from 'react-i18next';
+import { CURRENCY_SYMBOL } from '../../config/currencyConfig';
 
 export const DriverWelcomeScreen = ({ navigation }) => {
   const { t } = useTranslation();
@@ -82,7 +83,7 @@ export const DriverWelcomeScreen = ({ navigation }) => {
               <Text style={styles.estLabel}>
                 {t('driver.todayEarnings', 'Average Partner Earnings')}
               </Text>
-              <Text style={styles.estAmount}>$28 - $36 / hr</Text>
+              <Text style={styles.estAmount}>{CURRENCY_SYMBOL} 28 - {CURRENCY_SYMBOL} 36 / hr</Text>
             </View>
           </View>
 

@@ -22,6 +22,7 @@ import CustomAlertPopup from '../../components/CustomAlertPopup';
 import { useTranslation } from 'react-i18next';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 import {
   driverCompleteTrip,
   sendDriverLocationUpdate,
@@ -122,7 +123,7 @@ export const DriverTripScreen = ({ navigation, route }) => {
   const currency =
     route.params?.currency ||
     activeRide?.currency ||
-    'USD';
+    APP_CURRENCY;
   const tripDistance =
     route.params?.tripDistance ||
     route.params?.distance ||
@@ -394,7 +395,7 @@ export const DriverTripScreen = ({ navigation, route }) => {
       if (!noticeRideId || String(noticeRideId) === String(rideId)) {
         const method = paymentReceivedNotice.method || 'Digital';
         const amountVal = paymentReceivedNotice.amount
-          ? formatCurrency(paymentReceivedNotice.amount, currency === 'USD' ? '$' : currency)
+          ? formatCurrency(paymentReceivedNotice.amount, currency === 'USD' ? CURRENCY_SYMBOL : (currency || CURRENCY_SYMBOL))
           : '';
         const riderPhone = paymentReceivedNotice.rider_number
           ? `\nRider Phone: ${paymentReceivedNotice.rider_number}`
@@ -532,7 +533,7 @@ export const DriverTripScreen = ({ navigation, route }) => {
         <View style={styles.fareEtaRow}>
           <View>
             <Text style={styles.fareLabel}>{t('driver.tripEarnings')}</Text>
-            <Text style={styles.fareAmount}>{formatCurrency(estimatedFare, currency === 'USD' ? '$' : currency)}</Text>
+            <Text style={styles.fareAmount}>{formatCurrency(estimatedFare, currency === 'USD' ? CURRENCY_SYMBOL : (currency || CURRENCY_SYMBOL))}</Text>
           </View>
 
           <View style={styles.etaBadge}>

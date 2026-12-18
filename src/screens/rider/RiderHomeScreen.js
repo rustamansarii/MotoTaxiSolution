@@ -24,6 +24,7 @@ import Icon from '../../components/Icon';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
 import AdaptiveSplitView from '../../components/AdaptiveSplitView';
 import { useTranslation } from 'react-i18next';
+import { CURRENCY_SYMBOL } from '../../config/currencyConfig';
 import {
   getCurrentLocation,
   watchLocation,
@@ -117,7 +118,7 @@ export const RiderHomeScreen = ({ navigation }) => {
 
   const handleApplyReferral = () => {
     if (!referralCodeInput.trim()) return;
-    setReferralSuccessMsg('Referral code applied! You received $5.00 ride credit.');
+    setReferralSuccessMsg(`Referral code applied! You received ${CURRENCY_SYMBOL} 5.00 ride credit.`);
     setTimeout(() => {
       setShowReferralModal(false);
       setReferralCodeInput('');

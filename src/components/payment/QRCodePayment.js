@@ -13,10 +13,11 @@ import { TYPOGRAPHY } from '../../theme/typography';
 import { responsiveFont } from '../../utils/responsive';
 import Icon from '../Icon';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 
 export const QRCodePayment = ({
   amount = 24.5,
-  currency = 'USD',
+  currency = APP_CURRENCY,
   qrStatus = 'pending', // 'pending' | 'verifying' | 'success' | 'failed'
   paymentStatus = 'PENDING',
   paymentQr = null,
@@ -47,7 +48,7 @@ export const QRCodePayment = ({
 
   const formattedAmount = formatCurrency(
     amount,
-    currency === 'INR' ? '₹' : currency === 'USD' ? '$' : currency
+    currency === 'USD' ? CURRENCY_SYMBOL : (currency === 'INR' ? '₹' : (currency || CURRENCY_SYMBOL))
   );
 
   // Extract socket API QR image only - no local mock QR matrix

@@ -23,3 +23,4 @@ export { CustomLoadingPopup } from './CustomLoadingPopup';
 export { CustomAlertPopup } from './CustomAlertPopup';
 export { MainText, SubText } from './Typography';
 export * from './keyboard';
+export { CURRENCY_SYMBOL, APP_CURRENCY } from './currencyConfig';

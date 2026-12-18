@@ -22,6 +22,7 @@ import RidesRouteMap from '../../components/navigation/RidesRouteMap';
 import AdaptiveSplitView from '../../components/AdaptiveSplitView';
 import ResponsiveContainer from '../../components/ResponsiveContainer';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 import {
   resolveDropCoordinates,
   resolvePickupCoordinates,
@@ -95,7 +96,7 @@ export const DriverRequestDetailsScreen = ({ navigation, route }) => {
 
   const passengerRating = request?.rider_rating ? String(request.rider_rating) : '4.95';
   const estimatedFare = request?.driver_payout ?? request?.fare ?? request?.estimated_fare ?? 0;
-  const currency = request?.currency || 'USD';
+  const currency = request?.currency || APP_CURRENCY;
   const distanceKm = request?.distance_km !== undefined ? Number(request.distance_km) : 2.5;
   const vehicleType = (request?.vehicle_type || 'CAR').toUpperCase();
   const etaMin =
@@ -228,10 +229,15 @@ export const DriverRequestDetailsScreen = ({ navigation, route }) => {
     navigation.goBack();
   };
 
-  const formatPayout = (payout, curr = 'USD') => {
-    const symbol = curr === 'USD' ? '$' : curr === 'INR' ? '₹' : `${curr} `;
+  const formatPayout = (payout, curr = APP_CURRENCY) => {
+    const symbol = !curr || curr === 'USD' || curr === '$'
+      ? CURRENCY_SYMBOL
+      : curr === 'INR'
+      ? '₹'
+      : (curr.endsWith(' ') ? curr : `${curr} `);
     const num = Number(payout) || 0;
-    return `${symbol}${num.toFixed(2)}`;
+    const formattedSymbol = symbol.length > 1 && !symbol.endsWith(' ') ? `${symbol} ` : symbol;
+    return `${formattedSymbol}${num.toFixed(2)}`;
   };
 
   // 1. Map View Pane

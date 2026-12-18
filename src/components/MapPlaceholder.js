@@ -5,6 +5,7 @@ import { RADIUS, SPACING } from '../theme/spacing';
 import { TYPOGRAPHY } from '../theme/typography';
 import { responsiveFont } from '../utils/responsive';
 import Icon from './Icon';
+import { CURRENCY_SYMBOL } from '../config/currencyConfig';
 
 export const MapPlaceholder = ({
   showRoute = true,
@@ -49,7 +50,7 @@ export const MapPlaceholder = ({
       {isDriverMode && (
         <View style={styles.surgeZone}>
           <Icon name="flash" size={12} color={COLORS.primary} />
-          <Text style={styles.surgeZoneText}>+$3.50 Surge</Text>
+          <Text style={styles.surgeZoneText}>+{CURRENCY_SYMBOL} 3.50 Surge</Text>
         </View>
       )}
 

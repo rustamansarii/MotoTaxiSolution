@@ -12,13 +12,14 @@ import { RADIUS, SPACING } from '../../theme/spacing';
 import { TYPOGRAPHY } from '../../theme/typography';
 import Icon from '../Icon';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 
 export const PaymentStatus = ({
   visible = false,
   status = 'idle', // 'idle' | 'processing' | 'success' | 'failed' | 'pending'
   method = 'card',
   amount = 0,
-  currency = 'USD',
+  currency = APP_CURRENCY,
   transactionId = '',
   errorMessage = '',
   paid = true,
@@ -31,7 +32,7 @@ export const PaymentStatus = ({
 
   const formattedAmount = formatCurrency(
     amount,
-    currency === 'INR' ? '₹' : currency === 'USD' ? '$' : currency
+    currency === 'USD' ? CURRENCY_SYMBOL : (currency === 'INR' ? '₹' : (currency || CURRENCY_SYMBOL))
   );
 
   const getMethodTitle = () => {

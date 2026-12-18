@@ -21,6 +21,7 @@ import ProfileAvatar from '../../components/ProfileAvatar';
 import Icon from '../../components/Icon';
 import AdaptiveSplitView from '../../components/AdaptiveSplitView';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL } from '../../config/currencyConfig';
 import { MOCK_DRIVER_STATS, ACTIVE_MOCK_DRIVER } from '../../data/mockDrivers';
 import { useTranslation } from 'react-i18next';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
@@ -209,10 +210,14 @@ export const DriverHomeScreen = ({ navigation }) => {
 
   const earningsValueFormatted = useMemo(() => {
     const amount = Number(periodStats.total_earnings || 0);
-    return amount.toLocaleString('en-US', {
+    const prefix =
+      CURRENCY_SYMBOL.length > 1 && !CURRENCY_SYMBOL.endsWith(' ')
+        ? `${CURRENCY_SYMBOL} `
+        : CURRENCY_SYMBOL;
+    return `${prefix}${amount.toLocaleString('en-US', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    });
+    })}`;
   }, [periodStats.total_earnings]);
 
   const ridesCompletedDisplay = useMemo(() => {
@@ -946,7 +951,7 @@ export const DriverHomeScreen = ({ navigation }) => {
               <Text style={styles.activeTripPayoutAmount}>
                 {formatCurrency(
                   activeRide.driver_payout ?? activeRide.fare ?? 0,
-                  activeRide.currency === 'USD' ? '$' : activeRide.currency || '$'
+                  activeRide.currency === 'USD' ? CURRENCY_SYMBOL : (activeRide.currency || CURRENCY_SYMBOL)
                 )}
               </Text>
               <Text style={styles.activeTripPayoutLabel}>Payout</Text>
@@ -1213,7 +1218,7 @@ export const DriverHomeScreen = ({ navigation }) => {
                 {earningsLabel}
               </Text>
               <Text style={styles.earningsValueText} numberOfLines={1}>
-                ${earningsValueFormatted}
+                {earningsValueFormatted}
               </Text>
             </View>
             {isHomeStatsLoading ? (
@@ -1308,8 +1313,8 @@ export const DriverHomeScreen = ({ navigation }) => {
           {formatCurrency(
             incomingRideRequest.driver_payout ?? incomingRideRequest.fare ?? 0,
             incomingRideRequest.currency === 'USD'
-              ? '$'
-              : incomingRideRequest.currency || '$'
+              ? CURRENCY_SYMBOL
+              : incomingRideRequest.currency || CURRENCY_SYMBOL
           )}
         </Text>
         <View style={styles.distanceBadge}>

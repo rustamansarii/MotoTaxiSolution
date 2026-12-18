@@ -19,6 +19,7 @@ import Header from '../../components/Header';
 import Icon from '../../components/Icon';
 import { useResponsive, responsiveFont } from '../../utils/responsive';
 import { formatCurrency } from '../../utils/formatters';
+import { CURRENCY_SYMBOL, APP_CURRENCY } from '../../config/currencyConfig';
 import {
   PaymentMethodSelector,
   CardPaymentForm,
@@ -89,7 +90,7 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
     route.params?.amount ??
     468.26;
 
-  const currency = paymentInfo?.currency || route.params?.currency || 'INR';
+  const currency = paymentInfo?.currency || route.params?.currency || APP_CURRENCY;
   const pickup = route.params?.pickup || 'Pickup Location';
   const destination = route.params?.destination || 'Destination';
   const passengerName =
@@ -265,7 +266,7 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
 
   const formattedAmount = formatCurrency(
     totalFare,
-    currency === 'INR' ? '₹' : currency === 'USD' ? '$' : currency
+    currency === 'USD' ? CURRENCY_SYMBOL : (currency === 'INR' ? '₹' : (currency || CURRENCY_SYMBOL))
   );
 
   const handleSelectMethod = useCallback((methodId) => {
@@ -452,7 +453,7 @@ export const PaymentMethodScreen = ({ navigation, route }) => {
           amount: formattedAmount,
           icon: 'phone-portrait',
           variant: 'success',
-          disabled: false,
+          disabled: true,
         };
       case 'cash':
         return {

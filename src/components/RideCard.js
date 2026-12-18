@@ -5,6 +5,7 @@ import { RADIUS, SPACING } from '../theme/spacing';
 import { TYPOGRAPHY } from '../theme/typography';
 import { formatCurrency } from '../utils/formatters';
 import { responsiveFont } from '../utils/responsive';
+import { CURRENCY_SYMBOL } from '../config/currencyConfig';
 import Icon from './Icon';
 
 export const RideCard = ({
@@ -28,7 +29,7 @@ export const RideCard = ({
     : { icon: 'bike', bg: '#E6F9F5', iconColor: '#0D9488', tagBg: '#CCFBF1', tagColor: '#0F766E' };
 
   const currencySymbol =
-    ride.currency === 'INR' ? '₹' : ride.currency === 'USD' ? '$' : ride.currency || '$';
+    ride.currency === 'USD' ? CURRENCY_SYMBOL : (ride.currency === 'INR' ? '₹' : (ride.currency || CURRENCY_SYMBOL));
 
   return (
     <TouchableOpacity

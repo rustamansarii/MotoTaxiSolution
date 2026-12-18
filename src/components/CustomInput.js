@@ -38,6 +38,7 @@ export const CustomInput = ({
   maxLength,
   customKeyboardEnabled = true,
   required = false, // NEW: show red asterisk when true
+  prefix = null, // Currency or text prefix (e.g. CURRENCY_SYMBOL)
 }) => {
   const [isFocused, setIsFocused] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(!secureTextEntry);
@@ -79,7 +80,13 @@ export const CustomInput = ({
           style,
         ]}
       >
-        {leftIcon && (
+        {prefix ? (
+          <View style={styles.prefixContainer}>
+            <Text style={[styles.prefixText, isInputActive && styles.prefixTextFocused]}>
+              {prefix}
+            </Text>
+          </View>
+        ) : leftIcon ? (
           <View style={styles.leftIconContainer}>
             <Icon
               name={leftIcon}
@@ -87,7 +94,7 @@ export const CustomInput = ({
               color={isInputActive ? COLORS.primary : COLORS.iconLight}
             />
           </View>
-        )}
+        ) : null}
 
         <KeyboardTextInput
           ref={textInputRef}
@@ -195,6 +202,18 @@ const styles = StyleSheet.create({
   },
   inputDisabled: {
     opacity: 0.7,
+  },
+  prefixContainer: {
+    marginRight: SPACING.sm,
+    justifyContent: 'center',
+  },
+  prefixText: {
+    ...TYPOGRAPHY.body,
+    fontWeight: '700',
+    color: COLORS.textLight,
+  },
+  prefixTextFocused: {
+    color: COLORS.primary,
   },
   leftIconContainer: {
     marginRight: SPACING.sm,
