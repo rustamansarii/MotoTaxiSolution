@@ -118,11 +118,17 @@ export const DriverTripCompletedScreen = ({ navigation, route }) => {
       effectiveRideId,
     );
 
+    dispatch(resetActiveRideState());
     navigation.reset({
-  index: 0,
-  routes: [{ name: 'DriverHome' }],
-});
-  }, [navigation, ride, route.params, passengerName, totalEarned, fare, currency]);
+      index: 0,
+      routes: [
+        {
+          name: 'DriverTabs',
+          params: { screen: 'DriverHome' },
+        },
+      ],
+    });
+  }, [dispatch, navigation, ride, route.params]);
 
   const handleFinish = useCallback(() => {
     handleRate();

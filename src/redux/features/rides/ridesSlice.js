@@ -4,57 +4,57 @@ import ApiConstant from '../../../utils/apiConstant';
 import { MOCK_RIDES } from '../../../data/mockRides';
 import { isGuestMode, getAccessToken } from '../../../utils/storage';
 
+const RIDE_TYPE_META = {
+  BIKE: {
+    id: 'ride_bike',
+    defaultName: 'Bike',
+    tag: 'Fastest',
+    eta: '3 mins',
+    seats: 1,
+    description: 'Affordable, reliable everyday motorcycle rides',
+    iconType: 'bike',
+  },
+  AUTO: {
+    id: 'ride_auto',
+    defaultName: 'Tuk-tuk',
+    tag: 'Popular',
+    eta: '4 mins',
+    seats: 3,
+    description: 'Convenient 3-seater tuk-tuk ride',
+    iconType: 'auto',
+  },
+  CAR: {
+    id: 'ride_car',
+    defaultName: 'Car',
+    tag: 'Comfort',
+    eta: '5 mins',
+    seats: 4,
+    description: 'Spacious car ride for up to 4 passengers',
+    iconType: 'car',
+  },
+};
+
 export const mapFareToRide = (fare, overallData) => {
   const type = (fare.vehicle_type || '').toUpperCase();
   const fareAmount = Number(fare.customer_fare) || 0;
   const isNight = Boolean(fare.night_pricing_applied);
+  const apiLabel = typeof fare.label === 'string' ? fare.label.trim() : '';
+  const meta = RIDE_TYPE_META[type];
 
-  if (type === 'BIKE') {
+  if (meta) {
+    const displayName = apiLabel || meta.defaultName;
     return {
-      id: 'ride_bike',
-      vehicle_type: 'BIKE',
-      name: 'Moto Taxi Standard',
-      tag: isNight ? 'Night Rate' : 'Fastest',
-      eta: '3 mins',
+      id: meta.id,
+      vehicle_type: type,
+      name: displayName,
+      label: displayName,
+      tag: isNight ? 'Night Rate' : meta.tag,
+      eta: meta.eta,
       price: fareAmount,
       originalPrice: isNight ? null : Math.round(fareAmount * 1.15 * 10) / 10,
-      seats: 1,
-      description: 'Affordable, reliable everyday motorcycle rides',
-      iconType: 'bike',
-      currency: overallData?.currency || 'USD',
-      distance_km: overallData?.distance_km,
-      duration_min: overallData?.duration_min,
-      night_pricing_applied: isNight,
-    };
-  } else if (type === 'AUTO') {
-    return {
-      id: 'ride_auto',
-      vehicle_type: 'AUTO',
-      name: 'Moto Auto',
-      tag: isNight ? 'Night Rate' : 'Popular',
-      eta: '4 mins',
-      price: fareAmount,
-      originalPrice: isNight ? null : Math.round(fareAmount * 1.15 * 10) / 10,
-      seats: 3,
-      description: 'Convenient 3-seater auto rickshaw ride',
-      iconType: 'auto',
-      currency: overallData?.currency || 'USD',
-      distance_km: overallData?.distance_km,
-      duration_min: overallData?.duration_min,
-      night_pricing_applied: isNight,
-    };
-  } else if (type === 'CAR') {
-    return {
-      id: 'ride_car',
-      vehicle_type: 'CAR',
-      name: 'Moto Cab / Car',
-      tag: isNight ? 'Night Rate' : 'Comfort',
-      eta: '5 mins',
-      price: fareAmount,
-      originalPrice: isNight ? null : Math.round(fareAmount * 1.15 * 10) / 10,
-      seats: 4,
-      description: 'Spacious car ride for up to 4 passengers',
-      iconType: 'car',
+      seats: meta.seats,
+      description: meta.description,
+      iconType: meta.iconType,
       currency: overallData?.currency || 'USD',
       distance_km: overallData?.distance_km,
       duration_min: overallData?.duration_min,
@@ -62,10 +62,13 @@ export const mapFareToRide = (fare, overallData) => {
     };
   }
 
+  const fallbackName =
+    apiLabel || `Moto ${type.charAt(0).toUpperCase() + type.slice(1).toLowerCase()}`;
   return {
     id: `ride_${type.toLowerCase()}`,
     vehicle_type: type,
-    name: `Moto ${type.charAt(0).toUpperCase() + type.slice(1).toLowerCase()}`,
+    name: fallbackName,
+    label: fallbackName,
     tag: isNight ? 'Night Rate' : undefined,
     eta: '5 mins',
     price: fareAmount,

@@ -335,6 +335,9 @@ export const riderSlice = createSlice({
               state.rideOtp = ride.otp;
             }
 
+            console.log("ddddddddd",d)
+            console.log("vvvvvv",v)
+
             // Driver Details
             const d = msg.driver || {};
             const v = msg.vehicle || {};
@@ -363,10 +366,13 @@ export const riderSlice = createSlice({
               combinedStr.includes('auto') ||
               combinedStr.includes('rick') ||
               combinedStr.includes('tuk');
+              console.log("jhvhgjkh",d)
             const vType =
               v.vehicle_type ||
               d.vehicle_type ||
               (isCarOrSuv ? 'CAR' : isAutoRick ? 'AUTO' : 'BIKE');
+
+              console.log("d.vehicle_type",d.vehicle_type, v.vehicle_type,v,d)
 
             state.driverDetails = {
               id: d.id || d.driver_id || 1,

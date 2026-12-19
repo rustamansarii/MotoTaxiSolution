@@ -241,7 +241,7 @@ export const DriverHomeScreen = ({ navigation }) => {
   );
 
   const activeDropCoords = useMemo(() => {
-    if (!activeRide) return null;
+    if (!hasActiveDriverRide || !activeRide) return null;
     const lng =
       activeRide.drop_lon ??
       activeRide.drop?.lng ??
@@ -255,10 +255,10 @@ export const DriverHomeScreen = ({ navigation }) => {
       activeRide.destination_lat;
     if (lng && lat) return [Number(lng), Number(lat)];
     return null;
-  }, [activeRide]);
+  }, [hasActiveDriverRide, activeRide]);
 
   const activePickupCoords = useMemo(() => {
-    if (!activeRide) return null;
+    if (!hasActiveDriverRide || !activeRide) return null;
     const lng =
       activeRide.pickup_lon ??
       activeRide.pickup?.lng ??
@@ -270,7 +270,7 @@ export const DriverHomeScreen = ({ navigation }) => {
       activeRide.pickup_latitude;
     if (lng && lat) return [Number(lng), Number(lat)];
     return null;
-  }, [activeRide]);
+  }, [hasActiveDriverRide, activeRide]);
 
   // Driver GPS coordinates [longitude, latitude]
   const [driverLocation, setDriverLocation] = useState([
@@ -369,12 +369,24 @@ export const DriverHomeScreen = ({ navigation }) => {
     }
   }, [dispatch, isGuest, isOnline]);
 
-  // Refresh home stats, wallet, and available ride requests when screen gains focus
+  // Refresh home stats, wallet, live location, and available ride requests when screen gains focus
   useFocusEffect(
     useCallback(() => {
       isGuestMode().then((val) => {
         setIsGuestStored(Boolean(val));
       });
+      getCurrentLocation()
+        .then((loc) => {
+          if (loc?.latitude && loc?.longitude) {
+            setDriverLocation([loc.longitude, loc.latitude]);
+            if (loc.heading !== undefined && loc.heading !== null) {
+              setDriverHeading(loc.heading);
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn('[DriverHome] Focus GPS refresh failed:', err);
+        });
       if (!isGuest) {
         dispatch(fetchDriverHomeStats());
         dispatch(fetchDriverWallet());
@@ -774,43 +786,67 @@ export const DriverHomeScreen = ({ navigation }) => {
     dispatch(handleIncomingSocketMessage(simReq));
   };
 
-  const mapPane = useMemo(() => (
-    <View style={styles.mapArea}>
-      <DriverLiveMap
-        driverCoordinate={driverLocation}
-        driverHeading={driverHeading}
-        driverStatus={isOnline ? 'Online' : 'Offline'}
-        isOnline={isOnline}
-        statusLabel={
-          isOnline
-            ? socketConnected
-              ? t('driver.online', 'Online (Live)')
-              : socketConnecting
-                ? 'Connecting...'
-                : t('driver.online', 'Online')
-            : t('driver.offline', 'Offline')
-        }
-        target={
-          target ||
-          lastLocationAck?.target ||
-          (rideStatus === 'in_progress' ? 'drop' : 'pickup')
-        }
-        pickupCoordinate={
-          incomingRideRequest?.pickup_lon && incomingRideRequest?.pickup_lat
-            ? [Number(incomingRideRequest.pickup_lon), Number(incomingRideRequest.pickup_lat)]
-            : activePickupCoords
-        }
-        dropCoordinate={
-          incomingRideRequest?.drop_lon && incomingRideRequest?.drop_lat
-            ? [Number(incomingRideRequest.drop_lon), Number(incomingRideRequest.drop_lat)]
-            : resolveDropCoordinates({}, incomingRideRequest, incomingRideRequest?.drop_address) || activeDropCoords
-        }
-        pickupLabel={incomingRideRequest?.pickup_address || activeRide?.pickup_address || activeRide?.pickup?.address}
-        destinationLabel={incomingRideRequest?.drop_address || activeRide?.drop_address || activeRide?.drop?.address}
-        onRequestPress={handleSimulateRequest}
-        onRecenter={handleRecenterLocation}
-        style={styles.fullMapStyle}
-      />
+  const mapPane = useMemo(() => {
+    const hasIncomingRequest = Boolean(incomingRideRequest);
+    const mapPickupCoordinate = hasIncomingRequest
+      ? incomingRideRequest.pickup_lon && incomingRideRequest.pickup_lat
+        ? [Number(incomingRideRequest.pickup_lon), Number(incomingRideRequest.pickup_lat)]
+        : null
+      : hasActiveDriverRide
+        ? activePickupCoords
+        : null;
+    const mapDropCoordinate = hasIncomingRequest
+      ? incomingRideRequest.drop_lon && incomingRideRequest.drop_lat
+        ? [Number(incomingRideRequest.drop_lon), Number(incomingRideRequest.drop_lat)]
+        : incomingRideRequest.drop_address
+          ? resolveDropCoordinates({}, incomingRideRequest, incomingRideRequest.drop_address)
+          : null
+      : hasActiveDriverRide
+        ? activeDropCoords
+        : null;
+    const mapTarget = hasActiveDriverRide
+      ? target ||
+        lastLocationAck?.target ||
+        (rideStatus === 'in_progress' ? 'drop' : 'pickup')
+      : hasIncomingRequest
+        ? 'pickup'
+        : null;
+    const mapPickupLabel = hasIncomingRequest
+      ? incomingRideRequest.pickup_address
+      : hasActiveDriverRide
+        ? activeRide?.pickup_address || activeRide?.pickup?.address
+        : undefined;
+    const mapDestinationLabel = hasIncomingRequest
+      ? incomingRideRequest.drop_address
+      : hasActiveDriverRide
+        ? activeRide?.drop_address || activeRide?.drop?.address
+        : undefined;
+
+    return (
+      <View style={styles.mapArea}>
+        <DriverLiveMap
+          driverCoordinate={driverLocation}
+          driverHeading={driverHeading}
+          driverStatus={isOnline ? 'Online' : 'Offline'}
+          isOnline={isOnline}
+          statusLabel={
+            isOnline
+              ? socketConnected
+                ? t('driver.online', 'Online (Live)')
+                : socketConnecting
+                  ? 'Connecting...'
+                  : t('driver.online', 'Online')
+              : t('driver.offline', 'Offline')
+          }
+          target={mapTarget}
+          pickupCoordinate={mapPickupCoordinate}
+          dropCoordinate={mapDropCoordinate}
+          pickupLabel={mapPickupLabel}
+          destinationLabel={mapDestinationLabel}
+          onRequestPress={handleSimulateRequest}
+          onRecenter={handleRecenterLocation}
+          style={styles.fullMapStyle}
+        />
 
 
 
@@ -851,7 +887,8 @@ export const DriverHomeScreen = ({ navigation }) => {
       )}
 
     </View>
-  ), [
+    );
+  }, [
     driverLocation,
     driverHeading,
     isOnline,

@@ -195,7 +195,7 @@ export const registerUser = createAsyncThunk(
   }
 );
 
-// API call: GET https://.../api/v1/auth/profile/ or http://127.0.0.1:8000/api/v1/auth/profile/
+// API call: GET https://.../api/v1/auth/profile/ or http://161.97.186.110/api/v1/auth/profile/
 export const fetchUserProfile = createAsyncThunk(
   'auth/fetchUserProfile',
   async (_, { rejectWithValue }) => {
@@ -214,8 +214,8 @@ export const fetchUserProfile = createAsyncThunk(
       } catch (err) {
         // Fallback to local URL if main URL network error occurs
         if (err?.code === 'ERR_NETWORK' || err?.message?.includes('Network Error')) {
-          console.log('[AuthAPI] Network error on default API_URL, attempting local http://127.0.0.1:8000/api/v1/auth/profile/...');
-          data = await apiGet('http://127.0.0.1:8000/api/v1/auth/profile/');
+          console.log('[AuthAPI] Network error on default API_URL, attempting local http://161.97.186.110/api/v1/auth/profile/...');
+          data = await apiGet('http://161.97.186.110/api/v1/auth/profile/');
         } else {
           throw err;
         }
@@ -234,7 +234,7 @@ export const fetchUserProfile = createAsyncThunk(
   }
 );
 
-// API call: PATCH https://.../api/v1/auth/me/ or http://127.0.0.1:8000/api/v1/auth/me/
+// API call: PATCH https://.../api/v1/auth/me/ or http://161.97.186.110/api/v1/auth/me/
 export const updateUserProfile = createAsyncThunk(
   'auth/updateUserProfile',
   async (userData, { dispatch, rejectWithValue }) => {
@@ -280,8 +280,8 @@ export const updateUserProfile = createAsyncThunk(
       } catch (err) {
         // Fallback to local URL if main URL network error occurs
         if (err?.code === 'ERR_NETWORK' || err?.message?.includes('Network Error')) {
-          console.log('[AuthAPI] Network error on default API_URL, attempting local http://127.0.0.1:8000/api/v1/auth/me/...');
-          data = await apiPatch('http://127.0.0.1:8000/api/v1/auth/me/', payload, patchConfig);
+          console.log('[AuthAPI] Network error on default API_URL, attempting local http://161.97.186.110/api/v1/auth/me/...');
+          data = await apiPatch('http://161.97.186.110/api/v1/auth/me/', payload, patchConfig);
         } else {
           throw err;
         }

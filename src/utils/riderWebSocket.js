@@ -1,8 +1,8 @@
-import { API_URL } from './apiUrl';
+import { SOCKET_BASE_URL } from './apiUrl';
 import { getAccessToken } from './storage';
 
 /**
- * Compute the rider WebSocket URL based on API_URL or localhost
+ * Compute the rider WebSocket URL based on SOCKET_BASE_URL
  * @param {string} token - JWT access token
  * @param {string} [customUrl] - Optional explicit WebSocket URL
  */
@@ -12,20 +12,11 @@ export const getRiderSocketUrl = (token, customUrl = null) => {
     return `${customUrl}?token=${token}`;
   }
 
-  let wsProto = 'ws://';
-  let wsHost = '127.0.0.1:8000';
+  const baseUrl = SOCKET_BASE_URL.endsWith('/')
+    ? SOCKET_BASE_URL
+    : `${SOCKET_BASE_URL}/`;
 
-  if (API_URL) {
-    if (API_URL.startsWith('https://')) {
-      wsProto = 'wss://';
-      wsHost = API_URL.replace('https://', '').split('/')[0];
-    } else if (API_URL.startsWith('http://')) {
-      wsProto = 'ws://';
-      wsHost = API_URL.replace('http://', '').split('/')[0];
-    }
-  }
-
-  return `${wsProto}${wsHost}/ws/rider/?token=${token}`;
+  return `${baseUrl}rider/?token=${token}`;
 };
 
 class RiderWebSocketService {

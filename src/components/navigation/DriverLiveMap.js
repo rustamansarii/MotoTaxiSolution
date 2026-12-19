@@ -147,6 +147,13 @@ export const DriverLiveMap = ({
   useEffect(() => {
     if (!activeDestination || activeDestination.length < 2) {
       setRouteShape(null);
+      lastRouteParamsRef.current = {
+        originLng: null,
+        originLat: null,
+        destLng: null,
+        destLat: null,
+        lastFetchedAt: 0,
+      };
       return;
     }
 
@@ -213,14 +220,19 @@ export const DriverLiveMap = ({
     };
   }, [activeCoordinate, activeDestination, generateFallbackRoute, routeShape]);
 
-  // Initial and destination-change camera fit (does NOT run on every raw coordinate tick)
+  // Initial, destination-change, and post-ride reset camera fit (does NOT run on every raw coordinate tick)
   const hasInitializedCameraRef = useRef(false);
   const lastTargetRef = useRef(null);
+  const hadDestinationRef = useRef(false);
   useEffect(() => {
     if (cameraRef.current && mapLoaded && activeCoordinate) {
       const targetChanged = target && target !== lastTargetRef.current;
-      if (activeDestination && (!hasInitializedCameraRef.current || targetChanged)) {
+      if (
+        activeDestination &&
+        (!hasInitializedCameraRef.current || targetChanged || !hadDestinationRef.current)
+      ) {
         hasInitializedCameraRef.current = true;
+        hadDestinationRef.current = true;
         lastTargetRef.current = target;
         const [dLng, dLat] = activeCoordinate;
         const [tLng, tLat] = activeDestination;
@@ -232,8 +244,13 @@ export const DriverLiveMap = ({
             duration: 800,
           });
         } catch (e) {}
-      } else if (!hasInitializedCameraRef.current) {
+      } else if (
+        !activeDestination &&
+        (!hasInitializedCameraRef.current || hadDestinationRef.current)
+      ) {
         hasInitializedCameraRef.current = true;
+        hadDestinationRef.current = false;
+        lastTargetRef.current = null;
         try {
           cameraRef.current.flyTo({
             center: activeCoordinate,
@@ -243,7 +260,7 @@ export const DriverLiveMap = ({
         } catch (e) {}
       }
     }
-  }, [mapLoaded, activeDestination, target]);
+  }, [mapLoaded, activeDestination, target, activeCoordinate]);
 
   const handleRecenter = () => {
     if (cameraRef.current && activeCoordinate) {

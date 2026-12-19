@@ -7,6 +7,7 @@ const ApiConstant = {
   DriverProfile: 'drivers/profile/',
   DriverDocuments: 'drivers/documents/',
   Vehicles: 'vehicles/',
+  VehicleTypes: 'vehicles/types/',
   VehicleBulkUpload: (id = 1) => `vehicles/${id}/documents/bulk-upload/`,
   LocationSearch: 'location/search/',
   FareEstimate: 'rides/fare-estimate/',

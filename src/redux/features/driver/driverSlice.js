@@ -844,17 +844,17 @@ export const driverSlice = createSlice({
               lng: Number(msg.lng),
             };
           }
-          if (
-            msg.distance_remaining_km !== undefined &&
-            msg.distance_remaining_km !== null
-          ) {
-            state.distanceRemainingKm = Number(msg.distance_remaining_km);
+          if (msg.distance_remaining_km !== undefined) {
+            state.distanceRemainingKm =
+              msg.distance_remaining_km !== null
+                ? Number(msg.distance_remaining_km)
+                : null;
           }
-          if (msg.eta_min !== undefined && msg.eta_min !== null) {
-            state.etaMin = Number(msg.eta_min);
+          if (msg.eta_min !== undefined) {
+            state.etaMin = msg.eta_min !== null ? Number(msg.eta_min) : null;
           }
-          if (msg.target) {
-            state.target = msg.target;
+          if (msg.target !== undefined) {
+            state.target = msg.target || null;
           }
 
           // Synchronize rideStatus and activeRide when location_ack indicates an active ride
@@ -1059,6 +1059,11 @@ export const driverSlice = createSlice({
             ...(state.activeRide || {}),
             ride_id: msg.ride_id,
           };
+          state.activeRide = null;
+          state.incomingRideRequest = null;
+          state.target = null;
+          state.distanceRemainingKm = null;
+          state.etaMin = null;
           state.actionSuccessNotice = msg.detail || 'Trip completed';
           state.actionError = null;
           break;

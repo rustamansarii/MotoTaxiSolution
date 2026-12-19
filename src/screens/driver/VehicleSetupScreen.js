@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
   Keyboard,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../theme/colors';
@@ -24,13 +25,14 @@ import { useKeyboardSafe } from '../../components/keyboard';
 import { API_URL } from '../../utils/apiUrl';
 import ApiConstant from '../../utils/apiConstant';
 import { getAccessToken } from '../../utils/storage';
+import { getVehicleIconName } from '../../utils/vehicleAssets';
 
 const GREEN = '#17baa1';
 
-const VEHICLE_TYPES = [
-  { id: 'CAR', label: 'Car', icon: 'car' },
-  { id: 'BIKE', label: 'Bike', icon: 'bike' },
-  { id: 'AUTO', label: 'Auto', icon: 'auto' },
+const DEFAULT_VEHICLE_TYPES = [
+  { id: 'CAR', label: 'Car', icon: 'car', available: true },
+  { id: 'BIKE', label: 'Bike', icon: 'bike', available: true },
+  { id: 'AUTO', label: 'Tuk-tuk', icon: 'auto', available: true },
 ];
 
 export const VehicleSetupScreen = ({ navigation, route }) => {
@@ -39,6 +41,8 @@ export const VehicleSetupScreen = ({ navigation, route }) => {
   const keyboard = useKeyboardSafe?.();
   const { showLoading, hideLoading, showError, showSuccess } = usePopup();
 
+  const [vehicleTypes, setVehicleTypes] = useState(DEFAULT_VEHICLE_TYPES);
+  const [loadingTypes, setLoadingTypes] = useState(true);
   const [vehicleType, setVehicleType] = useState('CAR');
   const [make, setMake] = useState('');
   const [model, setModel] = useState('');
@@ -47,6 +51,80 @@ export const VehicleSetupScreen = ({ navigation, route }) => {
   const [fieldErrors, setFieldErrors] = useState({});
   const [generalError, setGeneralError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    const controller = new AbortController();
+
+    const fetchVehicleTypes = async () => {
+      try {
+        const token = await getAccessToken();
+        const headers = {
+          Accept: 'application/json',
+          'ngrok-skip-browser-warning': 'true',
+        };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+
+        const response = await fetch(`${API_URL}${ApiConstant.VehicleTypes}`, {
+          method: 'GET',
+          headers,
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(`Failed to load vehicle types (${response.status})`);
+        }
+
+        const data = await response.json();
+        const rawList = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.results)
+            ? data.results
+            : Array.isArray(data?.data)
+              ? data.data
+              : [];
+
+        const mappedTypes = rawList
+          .filter(item => item && item.value)
+          .map(item => {
+            const id = String(item.value).trim().toUpperCase();
+            return {
+              id,
+              label: item.label || id,
+              icon: getVehicleIconName(id),
+              available: item.available !== false,
+            };
+          });
+
+        if (isMounted && mappedTypes.length > 0) {
+          setVehicleTypes(mappedTypes);
+          setVehicleType(prev => {
+            const currentValid = mappedTypes.find(vt => vt.id === prev && vt.available);
+            if (currentValid) return prev;
+            const firstAvailable = mappedTypes.find(vt => vt.available) || mappedTypes[0];
+            return firstAvailable.id;
+          });
+        }
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          console.warn('[VehicleSetup] Failed to fetch vehicle types:', err?.message || err);
+        }
+      } finally {
+        if (isMounted) {
+          setLoadingTypes(false);
+        }
+      }
+    };
+
+    fetchVehicleTypes();
+
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, []);
 
   const handleRegisterVehicle = async () => {
     keyboard?.hideKeyboard?.();
@@ -194,14 +272,19 @@ export const VehicleSetupScreen = ({ navigation, route }) => {
           >
             <View style={styles.formCard}>
               {/* Vehicle Type Selector */}
-              <Text style={styles.inputSectionLabel}>Select Vehicle Type</Text>
+              <View style={styles.typeHeaderRow}>
+                <Text style={styles.inputSectionLabel}>Select Vehicle Type</Text>
+                {loadingTypes ? <ActivityIndicator size="small" color={GREEN} /> : null}
+              </View>
               <View style={styles.typeSelectorRow}>
-                {VEHICLE_TYPES.map(vt => {
+                {vehicleTypes.map(vt => {
                   const isSelected = vehicleType === vt.id;
+                  const isDisabled = !vt.available;
                   return (
                     <TouchableOpacity
                       key={vt.id}
                       activeOpacity={0.8}
+                      disabled={isDisabled}
                       onPress={() => {
                         setVehicleType(vt.id);
                         if (fieldErrors.vehicle_type) {
@@ -212,6 +295,7 @@ export const VehicleSetupScreen = ({ navigation, route }) => {
                       style={[
                         styles.typeChip,
                         isSelected && styles.typeChipActive,
+                        isDisabled && styles.typeChipDisabled,
                       ]}
                     >
                       <Icon
@@ -392,11 +476,16 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 2,
   },
+  typeHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
   inputSectionLabel: {
     ...TYPOGRAPHY.caption,
     fontWeight: '700',
     color: COLORS.text,
-    marginBottom: 8,
   },
   typeSelectorRow: {
     flexDirection: 'row',
@@ -418,6 +507,9 @@ const styles = StyleSheet.create({
   typeChipActive: {
     backgroundColor: '#E6FAF7',
     borderColor: GREEN,
+  },
+  typeChipDisabled: {
+    opacity: 0.45,
   },
   typeChipText: {
     fontSize: responsiveFont(12),
